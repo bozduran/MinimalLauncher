@@ -71,7 +71,7 @@ app/src/main/
 │   │   ├── DataStoreSettingsRepository.kt   # favourites, hidden, 24h, theme
 │   │   ├── AppChangeSource.kt   # interface + package/locale broadcast receiver
 │   │   ├── LauncherGateway.kt   # interface + intents (launch/info/uninstall/…)
-│   │   ├── AppLogger.kt         # failure seam
+│   │   ├── AppLogger.kt         # failure + tracing seam
 │   │   └── TextNormalizer.kt    # Greek + Latin accent/case folding  (pure)
 │   └── ui/
 │       ├── MainActivity.kt      # vertical pager, edge-to-edge, Home/Back handling
@@ -101,13 +101,38 @@ concurrency model and — deliberately — what was *not* built and why.
 
 ## Testing
 ```bash
-./gradlew testDebugUnitTest        # 243 JVM tests
+./gradlew testDebugUnitTest        # 252 JVM tests
 ./gradlew lintDebug                # lint is blocking
 ./gradlew assembleDebug assembleRelease
 ```
 Everything runs on the JVM. Compose UI behaviour, Activity lifecycle wiring,
 broadcast delivery and backup/restore need a device and are tracked in
 [`USER_STORIES.md`](USER_STORIES.md) (QA-3).
+
+## Diagnostics
+
+Everything goes through one seam, `data/AppLogger.kt`, behind a single tag
+prefix, so one filter reaches it all:
+
+```bash
+adb logcat -s 'MinimalLauncher/*:V'               # everything
+adb logcat -s 'MinimalLauncher/lifecycle:D'       # cold start, Home presses
+adb logcat -s 'MinimalLauncher/app-list-load:I'   # app counts and reload times
+adb logcat -s 'MinimalLauncher/*:W'               # handled failures only
+```
+
+`record(...)` — a failure that was handled rather than propagated — is written in
+every build. Tracing (`debug` and `info`) explains what the launcher did and is
+gated behind `BuildConfig.DEBUG` in `LogcatAppLogger`, so a release build stays
+quiet. R8 does not remove `android.util.Log` calls by itself; the gate is what
+does it, which is why it is a flag rather than a ProGuard rule.
+
+Tags in use: `lifecycle`, `startup`, `reload`, `app-list-load`,
+`app-enumeration`, `package-changes`, `search`, `launcher-gateway`,
+`settings-write`, `settings-store`, `ui`, `uncaught`.
+
+Tests assert against the recording logger in `testutil/Fakes.kt`, never against
+logcat — `records` holds failures, `traces` holds everything else.
 
 ## Customising
 - **Colours / themes:** every theme lives in `ui/theme/Color.kt`. Each is built

@@ -171,18 +171,47 @@ class FakeAppChangeSource : AppChangeSource {
     }
 }
 
-/** [AppLogger] that keeps every record so tests can assert on failure reporting. */
+/**
+ * [AppLogger] that keeps everything a test might assert on.
+ *
+ * [records] holds **failures only**, so the existing "nothing went wrong"
+ * assertions keep their meaning now that the launcher also emits tracing;
+ * [traces] holds the debug/info lines.
+ */
 class RecordingAppLogger : AppLogger {
 
     data class Record(val tag: String, val throwable: Throwable?, val message: String?)
 
+    enum class Level { Debug, Info }
+
+    data class Trace(val level: Level, val tag: String, val message: String)
+
     val records = mutableListOf<Record>()
+    val traces = mutableListOf<Trace>()
+
+    override fun debug(tag: String, message: String) {
+        traces += Trace(Level.Debug, tag, message)
+    }
+
+    override fun info(tag: String, message: String) {
+        traces += Trace(Level.Info, tag, message)
+    }
 
     override fun record(tag: String, throwable: Throwable?, message: String?) {
         records += Record(tag, throwable, message)
     }
 
     fun recordsFor(tag: String): List<Record> = records.filter { it.tag == tag }
+
+    fun tracesFor(tag: String): List<Trace> = traces.filter { it.tag == tag }
+
+    /** Every info line for [tag], in order. */
+    fun infosFor(tag: String): List<String> =
+        tracesFor(tag).filter { it.level == Level.Info }.map { it.message }
+
+    /** True when any trace (either level) for [tag] contains [fragment]. */
+    fun traced(tag: String, fragment: String): Boolean =
+        tracesFor(tag).any { fragment in it.message }
 }
 
 /**

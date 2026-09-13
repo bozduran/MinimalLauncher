@@ -137,15 +137,21 @@ class FallbackLaunchableSource(
             primary.entries()
         } catch (error: Exception) {
             logger.record(TAG, error, "primary app enumeration failed; using the fallback")
-            return secondary.entries()
+            return fallback()
         }
 
         if (primaryEntries.isEmpty()) {
             logger.record(TAG, null, "primary app enumeration returned nothing; using the fallback")
-            return secondary.entries()
+            return fallback()
         }
+        logger.debug(TAG, "enumerated ${primaryEntries.size} launchable(s) via LauncherApps")
         return primaryEntries
     }
+
+    private fun fallback(): List<LaunchableEntry> =
+        secondary.entries().also {
+            logger.debug(TAG, "enumerated ${it.size} launchable(s) via PackageManager")
+        }
 
     private companion object {
         const val TAG = "app-enumeration"

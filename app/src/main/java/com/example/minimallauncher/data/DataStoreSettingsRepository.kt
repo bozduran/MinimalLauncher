@@ -39,6 +39,7 @@ class DataStoreSettingsRepository(
      * whether to be light or dark.
      */
     private val launchThemeMirror: ((String) -> Unit)? = null,
+    private val logger: AppLogger = NoOpAppLogger,
 ) : SettingsRepository {
 
     private object Keys {
@@ -61,9 +62,18 @@ class DataStoreSettingsRepository(
      * defaults, with no crash and no indication that anything is wrong.
      */
     private val preferences: Flow<Preferences> = dataStore.data
-        .onEach { _readError.value = null }
+        .onEach {
+            // Only worth a line when there was something to recover from; this runs
+            // on every emission, i.e. after every settings write.
+            if (_readError.value != null) logger.info(TAG, "settings store readable again")
+            _readError.value = null
+        }
         .catch { error ->
             if (error is IOException) {
+                // Logged here as well as surfaced through `readError`, because this
+                // is the only place that knows the store itself failed rather than a
+                // single write.
+                logger.record(TAG, error, "settings store unreadable; falling back to defaults")
                 _readError.value = error
                 emit(emptyPreferences())
             } else {
@@ -137,5 +147,9 @@ class DataStoreSettingsRepository(
                 prefs[Keys.HIDDEN] = keptHidden
             }
         }
+    }
+
+    private companion object {
+        const val TAG = "settings-store"
     }
 }

@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import com.example.minimallauncher.ui.theme.Bg
 import com.example.minimallauncher.R
+import com.example.minimallauncher.data.LogcatAppLogger
 import com.example.minimallauncher.ui.theme.LaunchTheme
 import com.example.minimallauncher.ui.theme.LaunchThemeStore
 import com.example.minimallauncher.ui.theme.MinimalLauncherTheme
@@ -39,10 +40,19 @@ class MainActivity : ComponentActivity() {
 
     private val vm: LauncherViewModel by viewModels { LauncherViewModelFactory(application) }
 
+    /**
+     * Cold start is the launcher's headline metric, so its lifecycle is traced.
+     *
+     * A separate instance from the ViewModel's logger: this one is stateless, and
+     * the Activity outlives no configuration change it cares about.
+     */
+    private val logger = LogcatAppLogger()
+
     /** Reads the saved theme without DataStore, so the launch window can match it. */
     private val launchThemeStore by lazy { LaunchThemeStore(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        logger.debug(TAG_LIFECYCLE, "onCreate")
         // Must run before super.onCreate so the launch window already has the right
         // background and system-bar icon colour; otherwise a light-theme user sees a
         // dark flash with light icons on the first frame of every Home press.
@@ -85,6 +95,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        logger.debug(TAG_LIFECYCLE, "onResume")
         // Catch installs/uninstalls that happened while we were away.
         vm.refresh()
         // Coming back via Back or Recents must land on the home screen exactly like
@@ -96,8 +107,13 @@ class MainActivity : ComponentActivity() {
     // Pressing Home while the launcher is foreground re-delivers the intent here.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        logger.debug(TAG_LIFECYCLE, "onNewIntent")
         setIntent(intent)
         vm.onReturnToHome()
+    }
+
+    private companion object {
+        const val TAG_LIFECYCLE = "lifecycle"
     }
 }
 

@@ -243,6 +243,7 @@ class LauncherViewModel(
             reloadRequests.collectLatest { reason ->
                 // The first load must not wait; everything else is debounced so a
                 // Play Store "update all" does not trigger one query per event.
+                logger.debug(TAG_RELOAD, "reload requested: $reason")
                 if (reason != ReloadReason.Initial) delay(PACKAGE_EVENT_DEBOUNCE_MS)
                 loadAppsOnce()
             }
@@ -286,6 +287,7 @@ class LauncherViewModel(
         if (match.packageName == lastAutoLaunchedPackage) return
 
         lastAutoLaunchedPackage = match.packageName
+        logger.debug(TAG_SEARCH, "single match for \"$q\": ${match.packageName}")
         launchApp(match)
     }
 
@@ -300,14 +302,23 @@ class LauncherViewModel(
     }
 
     private suspend fun loadAppsOnce() {
+        val startedAt = System.nanoTime()
         try {
             val apps = withContext(ioDispatcher) { appRepo.loadApps() }
             appListState.value = AppListState.Ready(apps)
             _loadFailure.value = null
+            // How long a Home press waits for the list is the launcher's headline
+            // performance number, so it is logged on every successful load.
+            logger.info(
+                TAG_APP_LIST,
+                "app list ready: ${apps.size} ${if (apps.size == 1) "app" else "apps"} " +
+                    "in ${elapsedMs(startedAt)} ms",
+            )
             pruneStaleSettings(apps)
         } catch (cancelled: CancellationException) {
             // Superseded by a newer request — not a failure, and not "loaded":
             // leave the loading flag alone for the replacement load to clear.
+            logger.debug(TAG_APP_LIST, "app list load superseded after ${elapsedMs(startedAt)} ms")
             throw cancelled
         } catch (error: Exception) {
             // Keep the last known good list on screen and report the failure.
@@ -319,6 +330,8 @@ class LauncherViewModel(
             }
         }
     }
+
+    private fun elapsedMs(startedAt: Long): Long = (System.nanoTime() - startedAt) / 1_000_000
 
     /**
      * Forgets favorites/hidden entries for packages that are no longer installed,
@@ -334,8 +347,10 @@ class LauncherViewModel(
         if (apps.isEmpty()) return
         val installed = apps.mapTo(mutableSetOf()) { it.packageName }
         val stored = favoritePkgs.value + hiddenPkgs.value
-        if (stored.none { it !in installed }) return
+        val stale = stored.count { it !in installed }
+        if (stale == 0) return
 
+        logger.info(TAG_SETTINGS, "pruning $stale stale package reference(s)")
         try {
             settingsRepo.pruneMissing(installed)
         } catch (error: Exception) {
@@ -361,6 +376,9 @@ class LauncherViewModel(
         if (q == queryFlow.value) return
         userEditGeneration++
         if (q.isBlank()) lastAutoLaunchedPackage = null
+        // The typed text is the single most useful thing when diagnosing search, so
+        // it is logged — at debug level only, i.e. never in a release build.
+        logger.debug(TAG_SEARCH, "query=\"$q\"")
         persistQuery(q)
     }
 
@@ -376,6 +394,7 @@ class LauncherViewModel(
         val top = drawerAppsFlow.value.firstOrNull() ?: return
         if (top.packageName == lastAutoLaunchedPackage) return
         lastAutoLaunchedPackage = top.packageName
+        logger.debug(TAG_SEARCH, "search submitted: opening ${top.packageName}")
         launchApp(top)
     }
 
@@ -424,6 +443,8 @@ class LauncherViewModel(
         subject: String? = null,
         block: () -> Result<Unit>,
     ) {
+        // One line per outgoing action: which app was opened, which intent failed.
+        logger.info(TAG_GATEWAY, "action ${action.name}${subject?.let { ": $it" }.orEmpty()}")
         block().onFailure { error ->
             logger.record(TAG_GATEWAY, error, "launcher action failed: ${action.name}")
             _actionFailure.value = ActionFailure(action, error, subject)
@@ -442,12 +463,14 @@ class LauncherViewModel(
     fun onReturnToHome() {
         // Cleared through the same path as an edit so the persisted value does not
         // restore a stale search next time the launcher is recreated.
+        logger.debug(TAG_LIFECYCLE, "returning to home")
         persistQuery("")
         lastAutoLaunchedPackage = null
         _goHome.tryEmit(Unit)
     }
 
     override fun onCleared() {
+        logger.debug(TAG_LIFECYCLE, "view model cleared")
         scope.cancel()
         super.onCleared()
     }
@@ -457,11 +480,11 @@ class LauncherViewModel(
         savedState[KEY_QUERY] = value
     }
 
-    fun toggleFavorite(pkg: String) = settingsWrite { settingsRepo.toggleFavorite(pkg) }
-    fun toggleHidden(pkg: String) = settingsWrite { settingsRepo.toggleHidden(pkg) }
-    fun setUse24h(v: Boolean) = settingsWrite { settingsRepo.setUse24h(v) }
-    fun setTheme(key: String) = settingsWrite { settingsRepo.setTheme(key) }
-    fun setFont(key: String) = settingsWrite { settingsRepo.setFont(key) }
+    fun toggleFavorite(pkg: String) = settingsWrite("toggle favorite $pkg") { settingsRepo.toggleFavorite(pkg) }
+    fun toggleHidden(pkg: String) = settingsWrite("toggle hidden $pkg") { settingsRepo.toggleHidden(pkg) }
+    fun setUse24h(v: Boolean) = settingsWrite("use24h=$v") { settingsRepo.setUse24h(v) }
+    fun setTheme(key: String) = settingsWrite("theme=$key") { settingsRepo.setTheme(key) }
+    fun setFont(key: String) = settingsWrite("font=$key") { settingsRepo.setFont(key) }
 
     /**
      * Runs a settings mutation, turning a storage failure into user-visible state
@@ -469,8 +492,12 @@ class LauncherViewModel(
      * source of truth there is no optimistic copy to roll back: a failed write
      * simply never appears, and the observable state still shows the last value
      * that was actually stored.
+     *
+     * [description] is what gets logged, so a debug log reads as the user's action
+     * (`theme=dracula`) rather than as a storage call.
      */
-    private fun settingsWrite(action: suspend () -> Unit) {
+    private fun settingsWrite(description: String, action: suspend () -> Unit) {
+        logger.info(TAG_SETTINGS, "settings write: $description")
         scope.launch {
             try {
                 action()
@@ -489,6 +516,9 @@ class LauncherViewModel(
         const val TAG_GATEWAY = "launcher-gateway"
         const val TAG_UI = "ui"
         const val TAG_UNCAUGHT = "uncaught"
+        const val TAG_RELOAD = "reload"
+        const val TAG_SEARCH = "search"
+        const val TAG_LIFECYCLE = "lifecycle"
 
         /** Collapses a burst of package-change broadcasts into one enumeration. */
         const val PACKAGE_EVENT_DEBOUNCE_MS = 250L

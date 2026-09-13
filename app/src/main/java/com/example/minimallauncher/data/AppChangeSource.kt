@@ -57,16 +57,26 @@ interface AppChangeSource {
  * and `awaitClose` unregisters, which replaces the old manual `onCleared`
  * unregistration and removes the chance of leaking a receiver.
  */
-class PackageChangeSource(private val context: Context) : AppChangeSource {
+class PackageChangeSource(
+    private val context: Context,
+    private val logger: AppLogger = NoOpAppLogger,
+) : AppChangeSource {
 
     override val changes: Flow<Unit> = callbackFlow {
         val packageReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
+                // The package name travels in the intent's data, not an extra.
+                logger.debug(
+                    TAG,
+                    "package broadcast: ${intent?.action} ${intent?.data?.schemeSpecificPart}",
+                )
                 trySend(Unit)
             }
         }
         val localeReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
+                // Worth its own line: a locale change re-collates the whole list.
+                logger.debug(TAG, "locale changed; the app list will be re-sorted")
                 trySend(Unit)
             }
         }
@@ -90,9 +100,16 @@ class PackageChangeSource(private val context: Context) : AppChangeSource {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
 
+        logger.debug(TAG, "package and locale receivers registered")
+
         awaitClose {
+            logger.debug(TAG, "package and locale receivers unregistered")
             context.unregisterReceiver(packageReceiver)
             context.unregisterReceiver(localeReceiver)
         }
+    }
+
+    private companion object {
+        const val TAG = "package-changes"
     }
 }

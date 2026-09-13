@@ -162,6 +162,28 @@ There is no "ignore errors" path. The seam is `AppLogger`:
 `runCatching { … }` with a discarded result is treated as a defect, not a style
 choice.
 
+### Logging
+
+`AppLogger` has two halves, and the split is what keeps a release build quiet:
+
+- **`record`** — handled failures. Always written to logcat (`Log.e` with a
+  throwable, `Log.w` without), in every build.
+- **`debug` / `info`** — tracing: which reload ran, how long the app list took,
+  which package broadcast arrived, what the user chose. Verbose, emitted on the
+  Home path, and gated behind `BuildConfig.DEBUG` inside `LogcatAppLogger`. R8
+  does **not** remove `android.util.Log` calls on its own, so that flag — not the
+  optimiser — is what keeps a release build quiet.
+
+Implementations must be cheap and must never throw: these are called from the
+main thread while the user is waiting for their home screen. Both tracing methods
+are defaulted to no-ops in the interface, so a logger that only cares about
+failures implements one method instead of three.
+
+Tests assert against `RecordingAppLogger`, which keeps failures in `records` and
+tracing in `traces`. That separation matters: "nothing went wrong" assertions
+read `records`, so adding a trace line can never make a failure test pass or fail
+by accident.
+
 ### Persistence
 
 `DataStoreSettingsRepository` takes a `DataStore<Preferences>`, not a `Context`,

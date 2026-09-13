@@ -64,15 +64,21 @@ class SourceBackedAppRepository(
     private val collator: () -> Collator = { Collator.getInstance(java.util.Locale.getDefault()) },
 ) : AppRepository {
 
-    override suspend fun loadApps(): List<AppInfo> =
-        LaunchableMapper.map(
-            entries = source.entries(),
+    override suspend fun loadApps(): List<AppInfo> {
+        val entries = source.entries()
+        val apps = LaunchableMapper.map(
+            entries = entries,
             collator = collator(),
             selfPackage = selfPackage,
             onSkip = { error, packageName ->
                 logger.record(TAG, error, "skipping unreadable package: $packageName")
             },
         )
+        // The two counts together are what explains a missing app: an entry that
+        // never arrived, or one that arrived and was collapsed away.
+        logger.info(TAG, "collapsed ${entries.size} launchable(s) into ${apps.size} app(s)")
+        return apps
+    }
 
     private companion object {
         const val TAG = "app-enumeration"

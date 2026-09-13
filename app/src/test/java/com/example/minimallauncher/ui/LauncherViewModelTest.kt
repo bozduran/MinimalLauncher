@@ -1585,4 +1585,108 @@ class LauncherViewModelTest {
         assertEquals("literata", vm.uiState.value.fontKey)
         assertEquals("literata", settings.currentFont)
     }
+
+    // ── tracing ─────────────────────────────────────────────────────────────
+    //
+    // Tracing is the debug-only half of AppLogger; the failure half is asserted
+    // through `recordsFor` above. These pin the lines that make a device log
+    // actually explain what the launcher did.
+
+    @Test
+    fun `a successful load logs the app count and how long it took`() = runTest(dispatcher) {
+        val logger = RecordingAppLogger()
+        viewModel(
+            appRepo = FakeAppRepository(listOf(app("Chrome"), app("Maps"))),
+            logger = logger,
+        )
+
+        advanceUntilIdle()
+
+        assertTrue(
+            "expected a load trace, got ${logger.infosFor("app-list-load")}",
+            logger.infosFor("app-list-load").any { it.startsWith("app list ready: 2 apps in ") },
+        )
+    }
+
+    @Test
+    fun `a failed load is recorded as a failure and never as ready`() = runTest(dispatcher) {
+        val logger = RecordingAppLogger()
+        val repo = FakeAppRepository(listOf(app("Chrome"))).apply {
+            failure = IllegalStateException("enumeration blew up")
+        }
+        viewModel(appRepo = repo, logger = logger)
+
+        advanceUntilIdle()
+
+        assertEquals(1, logger.recordsFor("app-list-load").size)
+        assertTrue(logger.infosFor("app-list-load").none { it.startsWith("app list ready") })
+    }
+
+    @Test
+    fun `an outgoing action is traced with what it acted on`() = runTest(dispatcher) {
+        val logger = RecordingAppLogger()
+        val vm = viewModel(appRepo = FakeAppRepository(listOf(app("Chrome"))), logger = logger)
+        advanceUntilIdle()
+
+        vm.launchApp(app("Chrome"))
+        advanceUntilIdle()
+
+        assertTrue(
+            "expected the action trace, got ${logger.tracesFor("launcher-gateway")}",
+            logger.traced("launcher-gateway", "action OpenApp: Chrome"),
+        )
+    }
+
+    @Test
+    fun `a settings change is traced as the choice the user made`() = runTest(dispatcher) {
+        val logger = RecordingAppLogger()
+        val vm = viewModel(logger = logger)
+
+        vm.setTheme("dracula")
+        vm.setFont("literata")
+        advanceUntilIdle()
+
+        assertTrue(logger.traced("settings-write", "theme=dracula"))
+        assertTrue(logger.traced("settings-write", "font=literata"))
+    }
+
+    @Test
+    fun `every reload is traced with the reason it ran`() = runTest(dispatcher) {
+        val logger = RecordingAppLogger()
+        val vm = viewModel(logger = logger)
+
+        advanceUntilIdle()
+        vm.refresh()
+        advanceUntilIdle()
+
+        val reasons = logger.tracesFor("reload").map { it.message }
+        assertTrue("expected the initial load, got $reasons", reasons.any { "Initial" in it })
+        assertTrue("expected the manual refresh, got $reasons", reasons.any { "Manual" in it })
+    }
+
+    @Test
+    fun `a typed query is traced`() = runTest(dispatcher) {
+        val logger = RecordingAppLogger()
+        val vm = viewModel(appRepo = FakeAppRepository(listOf(app("Chrome"))), logger = logger)
+        advanceUntilIdle()
+
+        vm.setQuery("chr")
+        advanceUntilIdle()
+
+        assertTrue(logger.traced("search", "query=\"chr\""))
+    }
+
+    @Test
+    fun `healthy operation traces without ever looking like a failure`() = runTest(dispatcher) {
+        val logger = RecordingAppLogger()
+        val vm = viewModel(appRepo = FakeAppRepository(listOf(app("Chrome"))), logger = logger)
+
+        advanceUntilIdle()
+        vm.setTheme("nord")
+        vm.toggleFavorite("com.example.chrome")
+        advanceUntilIdle()
+
+        assertTrue("healthy operation must not record failures", logger.records.isEmpty())
+        assertTrue("but it must still be traced", logger.traces.isNotEmpty())
+    }
 }

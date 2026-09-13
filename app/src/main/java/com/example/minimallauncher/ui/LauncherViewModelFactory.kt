@@ -50,6 +50,7 @@ class LauncherViewModelFactory(
         // a tag prefix.
         val logger = LogcatAppLogger()
         val launchThemeStore = LaunchThemeStore(application)
+        logger.debug(TAG, "assembling dependencies for ${application.packageName}")
         return LauncherViewModel(
             appRepo = SourceBackedAppRepository(
                 // LauncherApps sees every profile; PackageManager is the fallback when
@@ -65,11 +66,16 @@ class LauncherViewModelFactory(
             settingsRepo = DataStoreSettingsRepository(
                 dataStore = application.dataStore,
                 launchThemeMirror = launchThemeStore::saveThemeKey,
+                logger = logger,
             ),
-            appChangeSource = PackageChangeSource(application),
+            appChangeSource = PackageChangeSource(application, logger),
             gateway = AndroidLauncherGateway(application),
             savedState = savedState,
             logger = logger,
         ) as T
+    }
+
+    private companion object {
+        const val TAG = "startup"
     }
 }

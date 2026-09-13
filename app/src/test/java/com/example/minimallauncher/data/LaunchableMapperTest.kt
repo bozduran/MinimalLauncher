@@ -208,6 +208,28 @@ class FallbackLaunchableSourceTest {
     }
 
     @Test
+    fun `which enumeration path ran, and how many entries it found, is traced`() {
+        primary.setEntries(listOf(entry, LaunchableEntry("Maps", "com.maps", "a")))
+
+        source.entries()
+
+        assertTrue(
+            "expected a LauncherApps trace, got ${logger.tracesFor("app-enumeration")}",
+            logger.traced("app-enumeration", "2 launchable(s) via LauncherApps"),
+        )
+    }
+
+    @Test
+    fun `using the fallback is traced as the PackageManager path`() {
+        primary.setEntries(emptyList())
+        secondary.setEntries(listOf(entry))
+
+        source.entries()
+
+        assertTrue(logger.traced("app-enumeration", "1 launchable(s) via PackageManager"))
+    }
+
+    @Test
     fun `an empty primary falls back and records why`() {
         primary.setEntries(emptyList())
         secondary.setEntries(listOf(entry))
