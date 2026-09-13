@@ -103,6 +103,7 @@ class TranslationParityTest {
                 "favorite_on_symbol",
                 "favorite_off_symbol",
                 "back_symbol",
+                "selected_symbol",
             ),
             default.untranslatable,
         )

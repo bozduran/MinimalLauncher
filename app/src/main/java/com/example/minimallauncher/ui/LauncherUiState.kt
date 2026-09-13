@@ -2,6 +2,7 @@ package com.example.minimallauncher.ui
 
 import androidx.compose.runtime.Immutable
 import com.example.minimallauncher.data.AppInfo
+import com.example.minimallauncher.ui.theme.DEFAULT_FONT_KEY
 import com.example.minimallauncher.ui.theme.DEFAULT_THEME_KEY
 
 /**
@@ -55,6 +56,7 @@ data class LauncherUiState(
     val hiddenPackages: Set<String> = emptySet(),
     val use24h: Boolean = true,
     val themeKey: String = DEFAULT_THEME_KEY,
+    val fontKey: String = DEFAULT_FONT_KEY,
     val settingsError: Throwable? = null,
     val actionFailure: ActionFailure? = null,
     /** A failed refresh while a usable list is still on screen. */

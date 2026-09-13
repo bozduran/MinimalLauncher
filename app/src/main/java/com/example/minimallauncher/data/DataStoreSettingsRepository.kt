@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.minimallauncher.ui.theme.DEFAULT_FONT_KEY
 import com.example.minimallauncher.ui.theme.DEFAULT_THEME_KEY
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +47,7 @@ class DataStoreSettingsRepository(
         val HIDDEN = stringSetPreferencesKey("hidden")
         val USE_24H = booleanPreferencesKey("use_24h")
         val THEME = stringPreferencesKey("theme")
+        val FONT = stringPreferencesKey("font")
     }
 
     private val _readError = MutableStateFlow<Throwable?>(null)
@@ -82,6 +84,9 @@ class DataStoreSettingsRepository(
     override val themeKey: Flow<String> =
         preferences.map { it[Keys.THEME] ?: DEFAULT_THEME_KEY }
 
+    override val fontKey: Flow<String> =
+        preferences.map { it[Keys.FONT] ?: DEFAULT_FONT_KEY }
+
     override suspend fun toggleFavorite(pkg: String) {
         dataStore.edit { prefs ->
             val current = prefs[Keys.FAVORITES]
@@ -107,6 +112,10 @@ class DataStoreSettingsRepository(
     override suspend fun setTheme(key: String) {
         dataStore.edit { it[Keys.THEME] = key }
         launchThemeMirror?.invoke(key)
+    }
+
+    override suspend fun setFont(key: String) {
+        dataStore.edit { it[Keys.FONT] = key }
     }
 
     override suspend fun pruneMissing(installed: Set<String>) {

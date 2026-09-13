@@ -82,17 +82,18 @@ app/src/main/
 │       ├── HomeFavoritesLayout.kt  # how many favourites fit the height  (pure)
 │       ├── HomeScreen.kt        # clock, date, favourites
 │       ├── DrawerScreen.kt      # search, app list, auto-focus, auto-launch
-│       ├── SettingsScreen.kt    # theme picker, toggles, favourites/hidden
+│       ├── SettingsScreen.kt    # theme + font pickers, toggles, favourites/hidden
 │       ├── Common.kt            # shared SearchField + helpers
 │       └── theme/
 │           ├── Color.kt         # LauncherPalette, all 38 themes, colour accessors
-│           ├── Theme.kt         # provides the active palette + Material scheme
+│           ├── Theme.kt         # provides the active palette + font, Material scheme
 │           ├── Dimens.kt        # spacing/size tokens
-│           └── Type.kt          # JetBrains Mono typography + AppTextStyles
+│           └── Type.kt          # AppFonts registry, typography + AppTextStyles
 ├── res/values/strings.xml       # all user-visible text
 ├── res/values-el/strings.xml    # Greek translation
-└── res/font/                    # JetBrains Mono ttf files
-app/src/test/                    # 172 JVM tests — no Robolectric, no device
+└── res/font/                    # JetBrains Mono + 8 optional Greek-capable faces
+                                #   (re-fetch with tools/fetch-fonts.py --check)
+app/src/test/                    # 243 JVM tests — no Robolectric, no device
 ```
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the layering rules, the
@@ -100,7 +101,7 @@ concurrency model and — deliberately — what was *not* built and why.
 
 ## Testing
 ```bash
-./gradlew testDebugUnitTest        # 172 JVM tests
+./gradlew testDebugUnitTest        # 243 JVM tests
 ./gradlew lintDebug                # lint is blocking
 ./gradlew assembleDebug assembleRelease
 ```
@@ -117,6 +118,19 @@ broadcast delivery and backup/restore need a device and are tracked in
 - **The colour names** used across the UI (`Bg`, `Accent`, `TextPrimary`, …) are
   composable accessors that read the currently selected theme, so screens never
   reference a fixed colour.
+- **Fonts:** `ui/theme/Type.kt` holds the `AppFonts` registry. Add a
+  `FontOption(...)` for a family already in `res/font` and it appears in the
+  picker automatically — `fontFamilyFor(key)` resolves the stored key, falling
+  back to JetBrains Mono for anything unknown. The eight optional faces are the
+  unmodified Google Fonts builds and every one of them sets Greek, because
+  `values-el` is a supported locale. Check that before adding a family — a
+  specimen page will happily show you Greek that the font does not have, since
+  the browser substitutes a fallback. `tools/fetch-fonts.py --check` fails if a
+  shipped family cannot set the Greek alphabet, and the same script
+  re-downloads the payload, which is the single largest thing in the APK.
+- **Font sizing** lives in `AppTextStyles`, whose entries read
+  `LocalLauncherFontFamily` — so every screen is restyled by the picker without
+  a single call site knowing about fonts.
 
 ## Releasing
 
@@ -126,10 +140,14 @@ broadcast delivery and backup/restore need a device and are tracked in
 being discovered when Play rejects the upload. `minor` and `patch` must stay below
 100 for the encoding to be unambiguous (the test enforces that too).
 
-**Release builds** enable R8 and resource shrinking (~10.8 MB debug → ~1.7 MB
+**Release builds** enable R8 and resource shrinking (~15 MB debug → ~5.8 MB
 release) and read signing credentials from `keystore.properties` (gitignored).
-Without that file the release build still runs so R8 can be verified, but produces
-an unsigned artifact.
+Roughly 3 MB of the release APK is the bundled typefaces: the nine families are
+~8 MB on disk and stored deflated, so they compress by about 40%. They are the
+single largest item in the APK after the Compose runtime, and dropping families
+(or falling back to Google Fonts' subsetted web builds) is the lever if that
+ever needs to shrink. Without a `keystore.properties` file the release build
+still runs so R8 can be verified, but produces an unsigned artifact.
 
 **Before distributing, the `applicationId` must change.** It is currently
 `com.example.minimallauncher`, and `com.example.*` is reserved by Google Play. This

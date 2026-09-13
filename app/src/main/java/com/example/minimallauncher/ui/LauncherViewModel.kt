@@ -10,6 +10,7 @@ import com.example.minimallauncher.data.LauncherGateway
 import com.example.minimallauncher.data.LogcatAppLogger
 import com.example.minimallauncher.data.SettingsRepository
 import com.example.minimallauncher.data.TextNormalizer
+import com.example.minimallauncher.ui.theme.DEFAULT_FONT_KEY
 import com.example.minimallauncher.ui.theme.DEFAULT_THEME_KEY
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -145,6 +146,8 @@ class LauncherViewModel(
         .stateIn(scope, SharingStarted.Eagerly, true)
     private val themeKeyFlow = settingsRepo.themeKey
         .stateIn(scope, SharingStarted.Eagerly, DEFAULT_THEME_KEY)
+    private val fontKeyFlow = settingsRepo.fontKey
+        .stateIn(scope, SharingStarted.Eagerly, DEFAULT_FONT_KEY)
 
     /**
      * Apps shown on the home screen: favorited, not hidden, in the saved order.
@@ -189,6 +192,7 @@ class LauncherViewModel(
         val hiddenPackages: Set<String>,
         val use24h: Boolean,
         val themeKey: String,
+        val fontKey: String,
     )
 
     private data class ErrorSurface(
@@ -208,8 +212,8 @@ class LauncherViewModel(
         combine(appListState, queryFlow, favoritesFlow, drawerAppsFlow) { list, q, favs, drawer ->
             AppSurface(list, q, favs, drawer)
         },
-        combine(favoritePkgs, hiddenPkgs, use24hFlow, themeKeyFlow) { favs, hidden, h24, theme ->
-            PreferencesSurface(favs.toSet(), hidden, h24, theme)
+        combine(favoritePkgs, hiddenPkgs, use24hFlow, themeKeyFlow, fontKeyFlow) { favs, hidden, h24, theme, font ->
+            PreferencesSurface(favs.toSet(), hidden, h24, theme, font)
         },
         combine(_settingsError, _actionFailure, _loadFailure) { settings, action, load ->
             ErrorSurface(settings, action, load)
@@ -224,6 +228,7 @@ class LauncherViewModel(
             hiddenPackages = prefs.hiddenPackages,
             use24h = prefs.use24h,
             themeKey = prefs.themeKey,
+            fontKey = prefs.fontKey,
             settingsError = errors.settingsError,
             actionFailure = errors.actionFailure,
             loadFailure = errors.loadFailure,
@@ -456,6 +461,7 @@ class LauncherViewModel(
     fun toggleHidden(pkg: String) = settingsWrite { settingsRepo.toggleHidden(pkg) }
     fun setUse24h(v: Boolean) = settingsWrite { settingsRepo.setUse24h(v) }
     fun setTheme(key: String) = settingsWrite { settingsRepo.setTheme(key) }
+    fun setFont(key: String) = settingsWrite { settingsRepo.setFont(key) }
 
     /**
      * Runs a settings mutation, turning a storage failure into user-visible state

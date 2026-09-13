@@ -31,6 +31,7 @@ import com.example.minimallauncher.R
 import com.example.minimallauncher.ui.theme.LaunchTheme
 import com.example.minimallauncher.ui.theme.LaunchThemeStore
 import com.example.minimallauncher.ui.theme.MinimalLauncherTheme
+import com.example.minimallauncher.ui.theme.fontFamilyFor
 import com.example.minimallauncher.ui.theme.paletteFor
 import kotlinx.coroutines.launch
 
@@ -58,8 +59,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(systemBarStyleFor(launchThemeStore.launchTheme()))
 
         setContent {
-            val themeKey = vm.uiState.collectAsState().value.themeKey
-            val palette = remember(themeKey) { paletteFor(themeKey) }
+            val state by vm.uiState.collectAsState()
+            val palette = remember(state.themeKey) { paletteFor(state.themeKey) }
+            val fontFamily = remember(state.fontKey) { fontFamilyFor(state.fontKey) }
 
             // Keep system-bar icons readable when the user switches between a light and
             // a dark theme at runtime.
@@ -67,7 +69,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(systemBarStyleFor(LaunchTheme.forBackground(palette.bg)))
             }
 
-            MinimalLauncherTheme(palette = palette) {
+            MinimalLauncherTheme(palette = palette, fontFamily = fontFamily) {
                 LauncherRoot(vm)
             }
         }

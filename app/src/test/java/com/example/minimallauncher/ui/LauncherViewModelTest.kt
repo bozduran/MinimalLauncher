@@ -1568,4 +1568,21 @@ class LauncherViewModelTest {
         assertEquals("dracula", vm.uiState.value.themeKey)
         assertEquals("dracula", settings.currentTheme)
     }
+
+    @Test
+    fun `fontKey defaults to the bundled monospace and follows the repository`() = runTest(dispatcher) {
+        val settings = FakeSettingsRepository()
+        val vm = viewModel(settingsRepo = settings)
+        advanceUntilIdle()
+        assertEquals(
+            com.example.minimallauncher.ui.theme.DEFAULT_FONT_KEY,
+            vm.uiState.value.fontKey,
+        )
+
+        vm.setFont("literata")
+        advanceUntilIdle()
+
+        assertEquals("literata", vm.uiState.value.fontKey)
+        assertEquals("literata", settings.currentFont)
+    }
 }

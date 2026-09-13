@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * Persisted launcher preferences: favorites (ordered), hidden packages, the
- * 12/24-hour clock preference and the selected theme key.
+ * 12/24-hour clock preference, the selected theme key and the selected font key.
  *
  * Implementations are the single owner of the storage format — the ViewModel and
  * UI never see `Preferences` keys. This is what allows the DataStore-backed
@@ -24,6 +24,9 @@ interface SettingsRepository {
     /** Selected theme key; falls back to [com.example.minimallauncher.ui.theme.DEFAULT_THEME_KEY]. */
     val themeKey: Flow<String>
 
+    /** Selected font key; falls back to [com.example.minimallauncher.ui.theme.DEFAULT_FONT_KEY]. */
+    val fontKey: Flow<String>
+
     /**
      * Non-null while the stored settings cannot be read and defaults are being
      * used. Sticky: it stays set until the store becomes readable again, so the UI
@@ -40,6 +43,8 @@ interface SettingsRepository {
     suspend fun setUse24h(value: Boolean)
 
     suspend fun setTheme(key: String)
+
+    suspend fun setFont(key: String)
 
     /**
      * Drops favorites and hidden entries whose package is not in [installed].

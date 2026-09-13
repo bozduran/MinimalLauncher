@@ -46,7 +46,6 @@ import com.example.minimallauncher.ui.theme.AppTextStyles
 import com.example.minimallauncher.ui.theme.Bg
 import com.example.minimallauncher.ui.theme.Dimens
 import com.example.minimallauncher.ui.theme.BorderCol
-import com.example.minimallauncher.ui.theme.JetBrainsMono
 import com.example.minimallauncher.ui.theme.SurfaceCol
 import com.example.minimallauncher.ui.theme.TextPrimary
 import com.example.minimallauncher.ui.theme.TextSecondary
