@@ -29,4 +29,21 @@ data class AppInfo(
      */
     val searchKey: String = TextNormalizer.normalize(label),
     val profileKind: ProfileKind = ProfileKind.Current,
-)
+) {
+
+    /**
+     * A key that is unique across a whole app list, for `LazyColumn` items.
+     *
+     * [packageName] alone is **not** unique: the same package installed in the
+     * personal and in the work profile is two genuinely different apps and is listed
+     * twice, by design. Compose treats a repeated item key as a programming error and
+     * throws `IllegalArgumentException("Key … was already used")` from the layout
+     * pass — and because this app *is* the device's home screen, a crash there leaves
+     * the user with no home screen at all. Favorites and hidden state remain keyed by
+     * package name; this value exists only to label list items.
+     *
+     * Deliberately not a constructor property: it must not take part in `equals`, so
+     * existing identity semantics are unchanged.
+     */
+    val listKey: String = "$packageName#${profileKind.name}"
+}
