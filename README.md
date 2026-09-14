@@ -1,22 +1,25 @@
 # Minimal — a text-only Android launcher
 
 A minimalist home screen: clock + date, your favourite apps as plain text, and a
-swipe-up drawer that lists every app by name with fast, Greek-aware search. Built
-with Kotlin + Jetpack Compose, styled with JetBrains Mono, and themeable with 38
+drawer that lists every app by name with fast, Greek-aware search. Built
+with Kotlin + Jetpack Compose, styled with Tinos, and themeable with 38
 built-in colour schemes.
 
 ## Features
 
-### Home (page 1)
+### Home screen
 - Large clock with the date underneath. The date capitalises its first letter so
   it reads naturally in Greek and other locales.
 - Favourite apps listed as plain text, in the order you add them.
 - Tap the time to open the clock app; tap the date to open the calendar.
+- Tap **apps** — or the "…and N more" row when favourites overflow — to open the
+  drawer. No gesture is required.
 - Long-press anywhere to open **Settings**.
 
-### Drawer (page 2)
-- Swipe **up** from home. The search box **auto-focuses** and the keyboard opens,
-  so you can start typing immediately.
+### Drawer
+- Opened from the home screen's **apps** control; closed by Back, the drawer's own
+  **‹** control, or the Home button.
+- Search box. Tap it to focus it and open the keyboard; nothing focuses it for you.
 - **Greek-aware search:** case- and accent-insensitive, working in Greek and
   Latin alike — `αθηνα` matches `Αθήνα`, `cafe` matches `Café`. The Greek final
   sigma (`ς`/`σ`) is folded too.
@@ -37,12 +40,12 @@ built-in colour schemes.
 ### Under the hood
 - **Live app list:** installs, uninstalls, and updates appear immediately via a
   package-change broadcast receiver — no manual refresh, no need to leave the app.
-- **JetBrains Mono** is bundled (OFL licence in `/licenses`) and applied globally,
+- **Tinos** is bundled (OFL licence in `/licenses`) and applied globally,
   including Greek glyphs.
 - **Edge-to-edge** with transparent system bars; the status/navigation icon
   colour flips automatically so it stays readable on both light and dark themes.
-- Pressing Home (or swiping back to page 1) clears search focus and dismisses the
-  keyboard.
+- Pressing Home (or leaving the drawer) clears the search and returns to the home
+  screen.
 
 ## How to build
 1. Open the `MinimalLauncher` folder in **Android Studio** (Ladybug or newer).
@@ -74,21 +77,21 @@ app/src/main/
 │   │   ├── AppLogger.kt         # failure + tracing seam
 │   │   └── TextNormalizer.kt    # Greek + Latin accent/case folding  (pure)
 │   └── ui/
-│       ├── MainActivity.kt      # vertical pager, edge-to-edge, Home/Back handling
+│       ├── MainActivity.kt      # Home/Drawer/Settings state, edge-to-edge, Back
 │       ├── LauncherViewModel.kt # all state + all side effects
 │       ├── LauncherViewModelFactory.kt  # the one place dependencies are chosen
 │       ├── LauncherAction.kt    # typed outgoing actions + failure messages
 │       ├── ClockFormatter.kt    # 12/24h + locale date formatting  (pure)
 │       ├── HomeFavoritesLayout.kt  # how many favourites fit the height  (pure)
 │       ├── HomeScreen.kt        # clock, date, favourites
-│       ├── DrawerScreen.kt      # search, app list, auto-focus, auto-launch
-│       ├── SettingsScreen.kt    # theme + font pickers, toggles, favourites/hidden
+│       ├── DrawerScreen.kt      # search, app list, auto-launch
+│       ├── SettingsScreen.kt    # theme picker, toggles, favourites/hidden
 │       ├── Common.kt            # shared SearchField + helpers
 │       └── theme/
 │           ├── Color.kt         # LauncherPalette, all 38 themes, colour accessors
-│           ├── Theme.kt         # provides the active palette + font, Material scheme
+│           ├── Theme.kt         # maps the active palette onto a Material scheme
 │           ├── Dimens.kt        # spacing/size tokens
-│           └── Type.kt          # AppFonts registry, typography + AppTextStyles
+│           └── Type.kt          # Tinos, typography + AppTextStyles
 ├── res/values/strings.xml       # all user-visible text
 ├── res/values-el/strings.xml    # Greek translation
 └── res/font/                    # JetBrains Mono + 8 optional Greek-capable faces

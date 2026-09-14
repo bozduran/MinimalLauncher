@@ -210,27 +210,22 @@ stale (no write on the common path).
   later is themed without extra work.
 - **Spacing and type are tokens.** `Dimens` and `AppTextStyles` hold the values
   that appear in more than one place. Genuinely one-off measurements stay inline.
-- **Font.** `AppFonts` in `Type.kt` is the registry of selectable families, and
-  `LocalLauncherFontFamily` carries the chosen one. `AppTextStyles` entries are
-  composable getters that read that local, so the picker restyles every screen
-  without any call site taking a font parameter; `appTypography(family)` does the
-  same for the Material scale. `fontFamilyFor(key)` is the only lookup and falls
-  back to JetBrains Mono, which is what makes a stored key from a newer build
-  degrade instead of crash. The optional faces are the unmodified Google Fonts
-  builds — five of them variable, so `Type.kt` holds one `FontVariation` opt-in
-  helper — and all of them set Greek, which `tools/fetch-fonts.py --check`
-  enforces because the Greek locale is a first-class one here. That script also
-  records where the files come from.
+- **Font.** There is a single typeface, Tinos (`Type.kt`), and no registry,
+  no picker, no stored key and no `CompositionLocal` — `AppTextStyles` entries are
+  plain values over that family, and `AppTypography` is the matching Material scale.
+  The face is the unmodified static build from Google Fonts (Regular + Bold), which
+  sets Greek, so the Greek locale renders in this face; `tools/fetch-fonts.py`
+  asserts that coverage.
 - **Strings.** All user-visible text lives in `res/values/strings.xml` with a
   Greek translation in `values-el`. `TranslationParityTest` enforces that the two
   files agree on keys, plural quantities and format arguments. Glyph-only strings
   and theme names are marked `translatable="false"` — they are symbols and product
   names, not language.
-- **Layout.** The home screen is a fixed, centred column; the only vertical
-  gesture belongs to the `VerticalPager` that opens the drawer. Favorites are
-  therefore capped at what fits the measured height, with an overflow row routing
-  to the drawer. Do **not** add `verticalScroll` to the home screen: it will fight
-  the pager.
+- **Layout.** The home screen is a fixed, centred column; the drawer is a separate
+  screen reached by an explicit **apps** control rather than a gesture. Favorites
+  are capped at what fits the measured height, with an overflow row routing to the
+  drawer. Do **not** add `verticalScroll` to the home screen: it is a glance, and
+  the drawer is the complete list.
 
 ---
 
