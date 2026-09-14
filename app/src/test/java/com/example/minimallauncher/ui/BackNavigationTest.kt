@@ -7,50 +7,39 @@ import org.junit.Test
  * Unit tests for [BackNavigation] (USER_STORIES.md PLAT-2).
  *
  * The important case is the last one: this app is the device's HOME activity, so
- * "Back on the home screen" must be an explicit no-op. If it ever resolved to
- * finishing the Activity the user would be left without a home screen.
+ * "Back on the home screen" must resolve to [BackAction.Stay]. The launcher does not
+ * intercept Back in that state, and the platform neither finishes a HOME activity nor
+ * leaves the user without a home screen.
  */
 class BackNavigationTest {
 
     @Test
-    fun `back closes settings before anything else`() {
-        assertEquals(BackAction.CloseSettings, BackNavigation.decide(settingsOpen = true, currentPage = 0))
-        assertEquals(BackAction.CloseSettings, BackNavigation.decide(settingsOpen = true, currentPage = 1))
+    fun `back closes settings before the drawer`() {
+        assertEquals(BackAction.CloseSettings, BackNavigation.decide(settingsOpen = true, drawerOpen = true))
+        assertEquals(BackAction.CloseSettings, BackNavigation.decide(settingsOpen = true, drawerOpen = false))
     }
 
     @Test
     fun `back on the drawer returns to the home screen`() {
-        assertEquals(BackAction.GoToHomePage, BackNavigation.decide(settingsOpen = false, currentPage = 1))
+        assertEquals(BackAction.CloseDrawer, BackNavigation.decide(settingsOpen = false, drawerOpen = true))
     }
 
     @Test
     fun `back on the home screen does nothing`() {
-        assertEquals(BackAction.Stay, BackNavigation.decide(settingsOpen = false, currentPage = 0))
+        assertEquals(BackAction.Stay, BackNavigation.decide(settingsOpen = false, drawerOpen = false))
     }
 
     @Test
     fun `there is no action that finishes the launcher`() {
         // Guards the HOME-activity rule: every reachable combination must resolve to
         // one of the three handled actions, and none of them finishes the Activity.
-        val allActions = (0..2).flatMap { page ->
-            listOf(true, false).map { settings -> BackNavigation.decide(settings, page) }
+        val allActions = listOf(true, false).flatMap { settings ->
+            listOf(true, false).map { drawer -> BackNavigation.decide(settings, drawer) }
         }
 
         assertEquals(
-            setOf(BackAction.CloseSettings, BackAction.GoToHomePage, BackAction.Stay),
+            setOf(BackAction.CloseSettings, BackAction.CloseDrawer, BackAction.Stay),
             allActions.toSet(),
         )
-    }
-
-    @Test
-    fun `settings takes precedence over the page`() {
-        // Settings is a full-screen surface: Back must close it rather than also
-        // navigating the pager underneath.
-        assertEquals(BackAction.CloseSettings, BackNavigation.decide(settingsOpen = true, currentPage = 2))
-    }
-
-    @Test
-    fun `a negative or unknown page is treated as the home screen`() {
-        assertEquals(BackAction.Stay, BackNavigation.decide(settingsOpen = false, currentPage = -1))
     }
 }

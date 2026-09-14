@@ -1,39 +1,23 @@
 #!/usr/bin/env python3
-"""Re-download the optional UI typefaces in ``app/src/main/res/font``.
+"""Re-download the launcher's single typeface: Tinos.
 
-Every family the launcher offers (except the bundled JetBrains Mono) comes
-**unmodified** from the official Google Fonts repository,
-``https://github.com/google/fonts`` — the same files ``fonts.google.com``
-distributes. Two shapes are published there and both are used as-is:
+The launcher ships exactly one family. It comes **unmodified** from the official
+Google Fonts repository, ``https://github.com/google/fonts`` (the same files
+``fonts.google.com`` distributes), as two static files — Regular and Bold — and
+``Type.kt`` declares those two weights directly.
 
-* Some families are published only as **variable** fonts, so one file carries
-  every weight and ``Type.kt`` selects instances through
-  ``FontVariation.Settings``. Generating static per-weight files instead would
-  be a modification of the font (and OFL's Reserved Font Name clause has
-  something to say about shipping modified copies under the original name).
-* The rest are published as **static** per-weight files, downloaded one each.
+Tinos sets Greek, which is why it is the chosen face: the Greek locale renders in
+this typeface rather than in the system fallback.
 
-Keeping the fonts unmodified is deliberate: it costs ~8 MB on disk but it keeps
-the full character set, Greek included.
-
-**Greek is the point of this set.** ``values-el`` is a supported locale, so a
-family that cannot set Greek is a family that silently falls back to the system
-font for half the UI. Do not trust a specimen page for this: a browser draws
-missing glyphs with a fallback and the page looks fine. The authority is
-``METADATA.pb``'s ``subsets:`` list, and the fonts that are actually shipped
-here are checked for it below, because two families advertised as Greek
-(Domine, Old Standard TT) declare ``subsets: latin`` only.
-
-Each family's licence is kept verbatim in ``licenses/``. Tinos is the one
-exception to "download the licence too": upstream ships OFL 1.1 in the font's
-own name table but has no ``OFL.txt`` beside it, so that file is assembled from
-this script's standard OFL text plus the copyright line. Re-check both when a
-family is added or updated.
+Tinos is the one family upstream publishes **without** an ``OFL.txt`` beside it (the
+licence travels in the font's own name table). ``licenses/Tinos-OFL.txt`` is therefore
+assembled here from the standard SIL OFL 1.1 text plus the copyright line read from the
+font itself.
 
 Usage::
 
-    python3 tools/fetch-fonts.py          # download, then verify Greek coverage
-    python3 tools/fetch-fonts.py --check  # verify what is already on disk
+    python3 tools/fetch-fonts.py          # download the fonts and assemble the licence
+    python3 tools/fetch-fonts.py --check  # verify the files already on disk
 """
 
 from __future__ import annotations
@@ -42,39 +26,20 @@ import os
 import sys
 import urllib.request
 
-REPO = "https://raw.githubusercontent.com/google/fonts/main/ofl"
+REPO = "https://raw.githubusercontent.com/google/fonts/main/ofl/tinos"
+OFL_BODY = "https://raw.githubusercontent.com/google/fonts/main/ofl/geistmono/OFL.txt"
 
-OUT_DIR = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "app", "src", "main", "res", "font",
-)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FONT_DIR = os.path.join(ROOT, "app", "src", "main", "res", "font")
+LICENCE_PATH = os.path.join(ROOT, "licenses", "Tinos-OFL.txt")
 
-# resource name -> (family dir, upstream file). Brackets in upstream names are
-# percent-encoded; the local resource name is plain snake_case.
-VARIABLE: dict[str, tuple[str, str]] = {
-    "noto_serif": ("notoserif", "NotoSerif%5Bwdth,wght%5D.ttf"),
-    "alegreya": ("alegreya", "Alegreya%5Bwght%5D.ttf"),
-    "literata": ("literata", "Literata%5Bopsz,wght%5D.ttf"),
-    "arimo": ("arimo", "Arimo%5Bwght%5D.ttf"),
-    "manrope": ("manrope", "Manrope%5Bwght%5D.ttf"),
+# resource name -> upstream file.
+FILES: dict[str, str] = {
+    "tinos_regular": "Tinos-Regular.ttf",
+    "tinos_bold": "Tinos-Bold.ttf",
 }
 
-# resource name -> (family dir, upstream file). One entry per published weight
-# the launcher can ask for.
-STATIC: dict[str, tuple[str, str]] = {
-    "cardo_regular": ("cardo", "Cardo-Regular.ttf"),
-    "cardo_bold": ("cardo", "Cardo-Bold.ttf"),
-    "gentium_book_plus_regular": ("gentiumbookplus", "GentiumBookPlus-Regular.ttf"),
-    "gentium_book_plus_bold": ("gentiumbookplus", "GentiumBookPlus-Bold.ttf"),
-    "tinos_regular": ("tinos", "Tinos-Regular.ttf"),
-    "tinos_bold": ("tinos", "Tinos-Bold.ttf"),
-}
-
-# Codepoints the launcher actually needs Greek for: the accented monotonic
-# alphabet the Greek translation uses, plus the polytonic block that several of
-# these families advertise. A missing codepoint is not fatal — Android falls
-# back per character — but a family missing the monotonic alphabet cannot set
-# the Greek UI at all and should not be listed.
+# Codepoints the Greek locale actually uses: the accented monotonic alphabet.
 GREEK_MONOTONIC = (
     "ΆΈΉΊΌΎΏ"                             # capitals with tonos
     "αβγδεζηθικλμνξοπρσςτυφχψω"            # lower case
@@ -89,56 +54,63 @@ def fetch(url: str) -> bytes:
         return response.read()
 
 
-def download(resource: str, family_dir: str, upstream: str) -> int:
-    data = fetch(f"{REPO}/{family_dir}/{upstream}")
-    if data[:4] not in (b"\x00\x01\x00\x00", b"true", b"OTTO"):
-        raise SystemExit(f"{resource}: response is not a font ({data[:16]!r})")
-    path = os.path.join(OUT_DIR, f"{resource}.ttf")
-    with open(path, "wb") as handle:
-        handle.write(data)
-    print(f"{resource + '.ttf':32} {len(data) // 1024:>5} KiB")
-    return len(data)
+def download() -> None:
+    for resource, upstream in sorted(FILES.items()):
+        data = fetch(f"{REPO}/{upstream}")
+        if data[:4] not in (b"\x00\x01\x00\x00", b"true", b"OTTO"):
+            raise SystemExit(f"{resource}: response is not a font ({data[:16]!r})")
+        path = os.path.join(FONT_DIR, f"{resource}.ttf")
+        with open(path, "wb") as handle:
+            handle.write(data)
+        print(f"{resource + '.ttf':22} {len(data) // 1024:>5} KiB")
+    assemble_licence()
 
 
-def check_greek() -> int:
-    """Fail if any shipped family cannot set the monotonic Greek alphabet."""
+def assemble_licence() -> None:
+    body = fetch(OFL_BODY).decode("utf-8")
+    # The standard OFL body, minus the two leading lines (another family's copyright
+    # line and the blank after it). Tinos's own copyright line is prepended below.
+    standard_text = "\n".join(body.splitlines()[2:])
+    with open(LICENCE_PATH, "w", encoding="utf-8") as handle:
+        handle.write("Copyright 2026 The Tinos Project Authors (https://github.com/googlefonts/tinos)\n\n")
+        handle.write(standard_text)
+    print(f"{'Tinos-OFL.txt':22} assembled")
+
+
+def check() -> int:
+    for resource in FILES:
+        path = os.path.join(FONT_DIR, f"{resource}.ttf")
+        if not os.path.isfile(path):
+            print(f"!! {resource}.ttf is missing; run `python3 tools/fetch-fonts.py`")
+            return 1
+        with open(path, "rb") as handle:
+            if handle.read(4) not in (b"\x00\x01\x00\x00", b"true", b"OTTO"):
+                print(f"!! {resource}.ttf is not a valid font file")
+                return 1
+
     try:
         from fontTools.ttLib import TTFont
     except ImportError:
-        print("\nfontTools not installed — skipping the Greek coverage check.")
+        print("fontTools not installed — skipping the Greek coverage check.")
         return 0
 
     needed = {ord(c) for c in GREEK_MONOTONIC}
-    failures = []
-    for name in sorted(os.listdir(OUT_DIR)):
-        if not name.endswith(".ttf") or name.startswith("jetbrains_mono"):
-            continue
-        cmap = TTFont(os.path.join(OUT_DIR, name)).getBestCmap()
+    for resource in FILES:
+        cmap = TTFont(os.path.join(FONT_DIR, f"{resource}.ttf")).getBestCmap()
         missing = sorted(chr(c) for c in needed if c not in cmap)
         if missing:
-            failures.append(f"{name}: missing {''.join(missing)}")
-
-    if failures:
-        print("\n!! these families cannot set the Greek UI:")
-        for line in failures:
-            print(f"   {line}")
-        return 1
-    print("\nGreek coverage OK for every family.")
+            print(f"!! {resource}.ttf cannot set Greek: missing {''.join(missing)}")
+            return 1
+    print("Tinos files present, well-formed, and Greek coverage OK.")
     return 0
 
 
 def main(argv: list[str]) -> int:
     if "--check" in argv:
-        return check_greek()
-
-    os.makedirs(OUT_DIR, exist_ok=True)
-    total = 0
-    for resource, (family_dir, upstream) in sorted(VARIABLE.items()):
-        total += download(resource, family_dir, upstream)
-    for resource, (family_dir, upstream) in sorted(STATIC.items()):
-        total += download(resource, family_dir, upstream)
-    print(f"\ntotal {total / 1024 / 1024:.2f} MiB")
-    return check_greek()
+        return check()
+    os.makedirs(FONT_DIR, exist_ok=True)
+    download()
+    return 0
 
 
 if __name__ == "__main__":

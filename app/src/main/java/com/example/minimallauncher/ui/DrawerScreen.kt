@@ -7,11 +7,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,24 +23,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.minimallauncher.R
 import com.example.minimallauncher.data.AppInfo
@@ -51,11 +53,22 @@ import com.example.minimallauncher.ui.theme.TextPrimary
 import com.example.minimallauncher.ui.theme.TextSecondary
 import com.example.minimallauncher.ui.theme.TextTertiary
 
-private const val FOCUS_ATTEMPTS = 2
-
+/**
+ * The app drawer.
+ *
+ * Composed only while it is showing, so it carries no "is this page the active one"
+ * flag: leaving the screen is what disposes it, which also disposes the app-menu
+ * `Dialog` and its state.
+ *
+ * The search field is deliberately **not** focused automatically. Requesting focus
+ * raises the keyboard, and doing that on every visit put a focus request, an
+ * animating IME inset, `imePadding` and a resizing list into one interaction for a
+ * field the user may not want. Tapping the field focuses it and opens the keyboard,
+ * which is what every other Android list does.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DrawerScreen(vm: LauncherViewModel, active: Boolean) {
+fun DrawerScreen(vm: LauncherViewModel, onBack: () -> Unit) {
     val state by vm.uiState.collectAsStateCompat()
     val apps = state.drawerApps
     val query = state.query
@@ -65,37 +78,7 @@ fun DrawerScreen(vm: LauncherViewModel, active: Boolean) {
     val appOptionsLabel = stringResource(R.string.cd_app_options)
     val favoritedLabel = stringResource(R.string.state_favorited)
     val notFavoritedLabel = stringResource(R.string.state_not_favorited)
-
-    val focusRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-
-    // Returning to the home screen must not leave the app menu (a separate Dialog
-    // window) on screen over it.
-    LaunchedEffect(active) {
-        if (!active) menuApp = null
-    }
-
-    // Auto-focus the search box when the drawer becomes the active page.
-    //
-    // Waits for a frame rather than sleeping: a fixed delay was a guess about frame
-    // timing, so on a slow first composition the field might not be attached yet and
-    // the failure was swallowed by runCatching (the keyboard opened over an
-    // unfocused field, with no log and no retry).
-    LaunchedEffect(active) {
-        if (!active) {
-            keyboard?.hide()
-            return@LaunchedEffect
-        }
-        // Two attempts, each preceded by a frame, then report rather than swallow.
-        repeat(FOCUS_ATTEMPTS) { attempt ->
-            withFrameNanos { }
-            val result = runCatching { focusRequester.requestFocus() }
-            if (result.isSuccess) return@LaunchedEffect
-            if (attempt == FOCUS_ATTEMPTS - 1) {
-                vm.onSearchFocusFailed(result.exceptionOrNull() ?: IllegalStateException("no focus target"))
-            }
-        }
-    }
+    val closeLabel = stringResource(R.string.cd_close_drawer)
 
     Column(
         modifier = Modifier
@@ -104,11 +87,38 @@ fun DrawerScreen(vm: LauncherViewModel, active: Boolean) {
             .systemBarsPadding()
             .imePadding(),
     ) {
+        // The drawer's own way out, matching the settings screen's control. Back and
+        // the Home button do the same thing; this is the discoverable one.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Dimens.TitlePadding, vertical = Dimens.TitleVertical),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.back_symbol),
+                style = AppTextStyles.BackSymbol,
+                color = TextPrimary,
+                modifier = Modifier
+                    .sizeIn(minWidth = Dimens.MinTouchTarget, minHeight = Dimens.MinTouchTarget)
+                    .clickable { onBack() }
+                    .semantics {
+                        contentDescription = closeLabel
+                        role = Role.Button
+                    },
+            )
+            Spacer(Modifier.width(18.dp))
+            Text(
+                text = stringResource(R.string.apps_label),
+                style = AppTextStyles.ScreenTitle,
+                color = TextPrimary,
+            )
+        }
+
         SearchField(
             query = query,
             onChange = vm::setQuery,
             modifier = Modifier.padding(horizontal = Dimens.RowPadding, vertical = Dimens.MenuRowVertical),
-            focusRequester = focusRequester,
             onSearch = { vm.submitSearch() },
         )
         HorizontalDivider(color = BorderCol, thickness = 1.dp)
@@ -119,7 +129,9 @@ fun DrawerScreen(vm: LauncherViewModel, active: Boolean) {
                 .fillMaxWidth(),
             contentPadding = PaddingValues(vertical = 6.dp),
         ) {
-            items(apps, key = { it.packageName }) { app ->
+            // listKey, not packageName: a package present in two profiles is two
+            // rows, and a repeated key throws from the layout pass.
+            items(apps, key = { it.listKey }) { app ->
                 Column {
                     Text(
                         text = app.label,

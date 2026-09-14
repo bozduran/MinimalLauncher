@@ -55,6 +55,8 @@ class LauncherViewModelTest {
         computationDispatcher: kotlinx.coroutines.CoroutineDispatcher = dispatcher,
         logger: com.example.minimallauncher.data.AppLogger = RecordingAppLogger(),
         savedState: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle(),
+        /** Mirrors the production default; timeout tests pass a smaller value. */
+        appListTimeoutMs: Long = 5_000L,
     ) = LauncherViewModel(
         appRepo,
         settingsRepo,
@@ -64,6 +66,7 @@ class LauncherViewModelTest {
         ioDispatcher,
         computationDispatcher,
         logger,
+        appListTimeoutMs,
     )
 
     // ── loading ─────────────────────────────────────────────────────────────
@@ -760,34 +763,6 @@ class LauncherViewModelTest {
         testScheduler.runCurrent()
 
         assertEquals(listOf("maps"), gateway.launchedPackages)
-    }
-
-    // ── DRAW-2: search-focus failures are reported, not swallowed ───────────
-
-    @Test
-    fun `a focus failure is recorded through the logger seam`() = runTest(dispatcher) {
-        val logger = RecordingAppLogger()
-        val vm = viewModel(logger = logger)
-
-        vm.onSearchFocusFailed(IllegalStateException("no focus target"))
-
-        assertEquals(1, logger.recordsFor("ui").size)
-        assertTrue(
-            logger.recordsFor("ui").single().throwable is IllegalStateException,
-        )
-    }
-
-    @Test
-    fun `reporting a focus failure does not crash or disturb state`() = runTest(dispatcher) {
-        val repo = FakeAppRepository(listOf(app("Chrome")))
-        val vm = viewModel(appRepo = repo)
-        advanceUntilIdle()
-
-        vm.onSearchFocusFailed(IllegalStateException("no focus target"))
-        advanceUntilIdle()
-
-        assertEquals(listOf("Chrome"), vm.uiState.value.drawerApps.map { it.label })
-        assertNull(vm.uiState.value.appListError)
     }
 
     // ── DRAW-3: consistent return-to-home ───────────────────────────────────
@@ -1569,23 +1544,6 @@ class LauncherViewModelTest {
         assertEquals("dracula", settings.currentTheme)
     }
 
-    @Test
-    fun `fontKey defaults to the bundled monospace and follows the repository`() = runTest(dispatcher) {
-        val settings = FakeSettingsRepository()
-        val vm = viewModel(settingsRepo = settings)
-        advanceUntilIdle()
-        assertEquals(
-            com.example.minimallauncher.ui.theme.DEFAULT_FONT_KEY,
-            vm.uiState.value.fontKey,
-        )
-
-        vm.setFont("literata")
-        advanceUntilIdle()
-
-        assertEquals("literata", vm.uiState.value.fontKey)
-        assertEquals("literata", settings.currentFont)
-    }
-
     // ── tracing ─────────────────────────────────────────────────────────────
     //
     // Tracing is the debug-only half of AppLogger; the failure half is asserted
@@ -1643,11 +1601,9 @@ class LauncherViewModelTest {
         val vm = viewModel(logger = logger)
 
         vm.setTheme("dracula")
-        vm.setFont("literata")
         advanceUntilIdle()
 
         assertTrue(logger.traced("settings-write", "theme=dracula"))
-        assertTrue(logger.traced("settings-write", "font=literata"))
     }
 
     @Test
@@ -1688,5 +1644,86 @@ class LauncherViewModelTest {
 
         assertTrue("healthy operation must not record failures", logger.records.isEmpty())
         assertTrue("but it must still be traced", logger.traces.isNotEmpty())
+    }
+
+    // ── STAB-6: a load that never answers must not wedge the launcher ────────
+
+    @Test
+    fun `an enumeration that never answers is abandoned instead of hanging forever`() =
+        runTest(dispatcher) {
+            val repo = FakeAppRepository(listOf(app("Chrome")))
+            val logger = RecordingAppLogger()
+            val vm = viewModel(appRepo = repo, logger = logger)
+            advanceUntilIdle()
+            assertEquals(listOf("Chrome"), vm.uiState.value.apps.map { it.label })
+
+            // The platform call never returns — the shape of a package manager in a
+            // profile that is not answering.
+            repo.gateNextLoad()
+            repo.apps = listOf(app("Never"))
+            vm.refresh()
+            advanceUntilIdle()
+
+            assertEquals(
+                "the last known good list must stay on screen",
+                listOf("Chrome"),
+                vm.uiState.value.apps.map { it.label },
+            )
+            assertNotNull("the timeout must be surfaced, not swallowed", vm.uiState.value.appListError)
+            assertTrue(
+                "the timeout must be recorded as a failure",
+                logger.recordsFor("app-list-load").isNotEmpty(),
+            )
+        }
+
+    @Test
+    fun `the launcher recovers when a later enumeration answers`() = runTest(dispatcher) {
+        val repo = FakeAppRepository(listOf(app("Chrome")))
+        val vm = viewModel(appRepo = repo)
+        advanceUntilIdle()
+
+        repo.gateNextLoad() // a load that will never answer
+        vm.refresh()
+        advanceUntilIdle()
+        assertNotNull(vm.uiState.value.appListError)
+
+        // No gate left, so this one answers normally.
+        repo.apps = listOf(app("Chrome"), app("Maps"))
+        vm.retryLoad()
+        advanceUntilIdle()
+
+        assertNull("a successful retry clears the timeout error", vm.uiState.value.appListError)
+        assertEquals(listOf("Chrome", "Maps"), vm.uiState.value.apps.map { it.label })
+    }
+
+    @Test
+    fun `a slow load is given the whole timeout before it is abandoned`() = runTest(dispatcher) {
+        val repo = FakeAppRepository(listOf(app("Chrome")))
+        val vm = viewModel(appRepo = repo)
+        advanceUntilIdle()
+
+        val gate = repo.gateNextLoad()
+        repo.apps = listOf(app("Slow"))
+        vm.refresh()
+        testScheduler.advanceTimeBy(TEST_LOAD_TIMEOUT_MS / 2)
+        testScheduler.runCurrent()
+
+        assertNull("a load inside the deadline is still just slow", vm.uiState.value.appListError)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.appListError)
+        assertEquals(listOf("Slow"), vm.uiState.value.apps.map { it.label })
+    }
+
+    private companion object {
+        /**
+         * A short deadline for the timeout tests.
+         *
+         * Real time never passes in these tests; the deadline only has to be long
+         * enough that the loads which should succeed are not raced by it.
+         */
+        const val TEST_LOAD_TIMEOUT_MS = 5_000L
     }
 }

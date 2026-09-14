@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.sp
 import com.example.minimallauncher.R
 import com.example.minimallauncher.ui.theme.Accent
 import com.example.minimallauncher.ui.theme.AccentRing
-import com.example.minimallauncher.ui.theme.AppFonts
 import com.example.minimallauncher.ui.theme.AppTextStyles
 import com.example.minimallauncher.ui.theme.AppThemes
 import com.example.minimallauncher.ui.theme.Dimens
@@ -67,7 +66,6 @@ fun SettingsScreen(vm: LauncherViewModel, onBack: () -> Unit) {
     val hidden = state.hiddenPackages
     val use24h = state.use24h
     val themeKey = state.themeKey
-    val fontKey = state.fontKey
 
     Column(
         modifier = Modifier
@@ -108,15 +106,11 @@ fun SettingsScreen(vm: LauncherViewModel, onBack: () -> Unit) {
                 ThemePicker(current = themeKey, onSelect = { vm.setTheme(it) })
             }
             item {
-                SectionLabel(stringResource(R.string.settings_section_font))
-            }
-            item {
-                FontPicker(current = fontKey, onSelect = { vm.setFont(it) })
-            }
-            item {
                 SectionLabel(stringResource(R.string.settings_section_favorites))
             }
-            items(apps, key = { it.packageName }) { app ->
+            // listKey, not packageName: a package present in two profiles is two
+            // rows, and a repeated key throws from the layout pass.
+            items(apps, key = { it.listKey }) { app ->
                 val isFav = app.packageName in favorites
                 val isHidden = app.packageName in hidden
                 Row(
@@ -215,52 +209,6 @@ private fun ThemePicker(current: String, onSelect: (String) -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(bottom = 4.dp),
                 )
-            }
-        }
-    }
-}
-
-/**
- * Every bundled family, each name set in its own typeface so the row is its own
- * preview.
- *
- * A vertical list rather than the theme picker's horizontal swatches: a family
- * name only tells the user anything when it is legible and unabbreviated.
- */
-@Composable
-private fun FontPicker(current: String, onSelect: (String) -> Unit) {
-    val selectedLabel = stringResource(R.string.state_selected)
-    val notSelectedLabel = stringResource(R.string.state_not_selected)
-    Column(Modifier.fillMaxWidth()) {
-        AppFonts.forEach { option ->
-            val selected = option.key == current
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSelect(option.key) }
-                    .padding(horizontal = Dimens.RowPadding, vertical = Dimens.SpaceSm)
-                    .semantics {
-                        contentDescription = option.label
-                        stateDescription = if (selected) selectedLabel else notSelectedLabel
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = option.label,
-                    style = AppTextStyles.ListRow.copy(fontFamily = option.family),
-                    color = if (selected) Accent else TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (selected) {
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = stringResource(R.string.selected_symbol),
-                        style = AppTextStyles.ListRow,
-                        color = Accent,
-                    )
-                }
             }
         }
     }

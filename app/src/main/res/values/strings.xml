@@ -5,15 +5,26 @@
     <!-- Home screen -->
     <string name="home_no_favorites">no favorites yet\nlong-press anywhere to open settings</string>
     <string name="home_load_failed">couldn\'t load your apps\nlong-press anywhere to open settings</string>
-    <string name="home_open_drawer">↑ apps</string>
+    <!-- Shown under home_load_failed; the hint itself is tappable to retry. -->
+    <string name="home_tap_to_retry">tap here to try again</string>
+    <!--
+      The apps control on the home screen, and the drawer's own title. It replaced a
+      label that advertised a swipe-up gesture, which no longer exists.
+    -->
+    <string name="apps_label">apps</string>
+    <!--
+      Degraded-mode banner. Shown when the previous run of the launcher died hostilely
+      very recently, so this launch renders the home screen only; tapping restores the
+      full launcher.
+    -->
+    <string name="safe_mode_banner">safe mode — home screen only, tap to restore</string>
     <plurals name="home_more_favorites">
         <item quantity="one">and %1$d more</item>
         <item quantity="other">and %1$d more</item>
     </plurals>
 
     <!-- Drawer -->
-    <string name="search_hint">search…</string>
-    <string name="menu_remove_favorite">remove from favorites</string>
+    <string name="search_hint">search…</string>    <string name="menu_remove_favorite">remove from favorites</string>
     <string name="menu_add_favorite">add to favorites</string>
     <string name="menu_hide_app">hide app</string>
     <string name="menu_app_info">app info</string>
@@ -24,6 +35,8 @@
 
     <!-- Accessibility labels (A11Y-1). -->
     <string name="cd_open_settings">open settings</string>
+    <string name="cd_open_drawer">open the app list</string>
+    <string name="cd_close_drawer">close the app list</string>
     <string name="cd_clear_search">clear search</string>
     <string name="cd_app_options">app options</string>
     <string name="cd_unhide_app">unhide app</string>
@@ -38,7 +51,6 @@
     <string name="settings_24h">24-hour clock</string>
     <string name="settings_set_default_launcher">set as default launcher</string>
     <string name="settings_section_theme">theme</string>
-    <string name="settings_section_font">font</string>
     <string name="settings_section_favorites">favorites — tap to toggle</string>
     <string name="settings_unhide">unhide</string>
 
@@ -50,7 +62,6 @@
     <string name="favorite_on_symbol" translatable="false">★</string>
     <string name="favorite_off_symbol" translatable="false">☆</string>
     <string name="back_symbol" translatable="false">‹</string>
-    <string name="selected_symbol" translatable="false">✓</string>
 
     <!--
       Failure messages for outgoing actions (STAB-5).

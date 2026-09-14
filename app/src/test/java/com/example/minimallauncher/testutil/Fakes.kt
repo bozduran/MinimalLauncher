@@ -6,7 +6,6 @@ import com.example.minimallauncher.data.AppLogger
 import com.example.minimallauncher.data.AppRepository
 import com.example.minimallauncher.data.LauncherGateway
 import com.example.minimallauncher.data.SettingsRepository
-import com.example.minimallauncher.ui.theme.DEFAULT_FONT_KEY
 import com.example.minimallauncher.ui.theme.DEFAULT_THEME_KEY
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
@@ -70,7 +69,6 @@ class FakeSettingsRepository : SettingsRepository {
     private val hiddenFlow = MutableStateFlow<Set<String>>(emptySet())
     private val use24hFlow = MutableStateFlow(true)
     private val themeFlow = MutableStateFlow(DEFAULT_THEME_KEY)
-    private val fontFlow = MutableStateFlow(DEFAULT_FONT_KEY)
 
     /** When non-null, every settings flow fails with it. */
     var failure: Throwable? = null
@@ -94,12 +92,10 @@ class FakeSettingsRepository : SettingsRepository {
     override val hidden: Flow<Set<String>> get() = read(hiddenFlow)
     override val use24h: Flow<Boolean> get() = read(use24hFlow)
     override val themeKey: Flow<String> get() = read(themeFlow)
-    override val fontKey: Flow<String> get() = read(fontFlow)
 
     val currentFavorites: List<String> get() = favoritesFlow.value
     val currentHidden: Set<String> get() = hiddenFlow.value
     val currentTheme: String get() = themeFlow.value
-    val currentFont: String get() = fontFlow.value
     val currentUse24h: Boolean get() = use24hFlow.value
 
     fun setFavorites(vararg packages: String) {
@@ -112,10 +108,6 @@ class FakeSettingsRepository : SettingsRepository {
 
     fun setThemeKey(key: String) {
         themeFlow.value = key
-    }
-
-    fun setFontKey(key: String) {
-        fontFlow.value = key
     }
 
     fun primeUse24h(value: Boolean) {
@@ -140,11 +132,6 @@ class FakeSettingsRepository : SettingsRepository {
     override suspend fun setTheme(key: String) {
         writeFailure?.let { throw it }
         themeFlow.value = key
-    }
-
-    override suspend fun setFont(key: String) {
-        writeFailure?.let { throw it }
-        fontFlow.value = key
     }
 
     var pruneCalls: Int = 0

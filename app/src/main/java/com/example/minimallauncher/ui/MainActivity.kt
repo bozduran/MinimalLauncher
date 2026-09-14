@@ -9,31 +9,38 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.pager.VerticalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
-import com.example.minimallauncher.ui.theme.Bg
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.lifecycleScope
 import com.example.minimallauncher.R
+import com.example.minimallauncher.data.AndroidProcessExitReporter
 import com.example.minimallauncher.data.LogcatAppLogger
+import com.example.minimallauncher.data.ProcessExitReporter
+import com.example.minimallauncher.ui.theme.AppTextStyles
+import com.example.minimallauncher.ui.theme.Dimens
 import com.example.minimallauncher.ui.theme.LaunchTheme
 import com.example.minimallauncher.ui.theme.LaunchThemeStore
 import com.example.minimallauncher.ui.theme.MinimalLauncherTheme
-import com.example.minimallauncher.ui.theme.fontFamilyFor
+import com.example.minimallauncher.ui.theme.TextSecondary
 import com.example.minimallauncher.ui.theme.paletteFor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -51,6 +58,11 @@ class MainActivity : ComponentActivity() {
     /** Reads the saved theme without DataStore, so the launch window can match it. */
     private val launchThemeStore by lazy { LaunchThemeStore(this) }
 
+    /** Explains how the previous run of this process ended; see [ProcessExitReporter]. */
+    private val processExitReporter: ProcessExitReporter by lazy {
+        AndroidProcessExitReporter(this, logger)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         logger.debug(TAG_LIFECYCLE, "onCreate")
         // Must run before super.onCreate so the launch window already has the right
@@ -64,6 +76,17 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
 
+        // Whether this launch must be degraded has to be known before the first frame,
+        // because it decides what may be composed at all — so this one platform query
+        // is made on the main thread. It is a single local binder call over a short
+        // list; the app enumeration, which is unbounded, is not treated this way.
+        val startInSafeMode = processExitReporter.isSafeModeRequired(System.currentTimeMillis())
+        logger.debug(TAG_LIFECYCLE, "starting degraded: $startInSafeMode")
+
+        // Reading the traces behind those exits is not needed for the first frame, so
+        // it stays off the main thread.
+        lifecycleScope.launch(Dispatchers.IO) { processExitReporter.reportRecentExits() }
+
         // Applied once, with styles matching the launch theme. A later theme change is
         // handled by the effect below, which skips the first composition.
         enableEdgeToEdge(systemBarStyleFor(launchThemeStore.launchTheme()))
@@ -71,7 +94,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by vm.uiState.collectAsState()
             val palette = remember(state.themeKey) { paletteFor(state.themeKey) }
-            val fontFamily = remember(state.fontKey) { fontFamilyFor(state.fontKey) }
 
             // Keep system-bar icons readable when the user switches between a light and
             // a dark theme at runtime.
@@ -79,8 +101,8 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(systemBarStyleFor(LaunchTheme.forBackground(palette.bg)))
             }
 
-            MinimalLauncherTheme(palette = palette, fontFamily = fontFamily) {
-                LauncherRoot(vm)
+            MinimalLauncherTheme(palette = palette) {
+                LauncherRoot(vm, startInSafeMode)
             }
         }
     }
@@ -118,13 +140,37 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun LauncherRoot(vm: LauncherViewModel) {
+private fun LauncherRoot(vm: LauncherViewModel, startInSafeMode: Boolean) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
-    val pagerState = rememberPagerState(pageCount = { 2 })
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
 
-    val focusManager = LocalFocusManager.current
+    /**
+     * Whether the app drawer is showing.
+     *
+     * Navigation is explicit state rather than a `VerticalPager`: the swipe was the
+     * only way to open the drawer, it was undiscoverable without sight, and it nested
+     * a vertically scrolling `LazyColumn` inside a vertical scroller — the one layout
+     * in the app that can throw from the measure pass. The drawer is now reached by a
+     * real control and left by Back, the drawer's own control, or Home.
+     */
+    var drawerOpen by rememberSaveable { mutableStateOf(false) }
+
+    /**
+     * Degraded mode: the home screen only, with no drawer, no keyboard and no
+     * auto-launch.
+     *
+     * It is entered when the previous process died hostilely within the platform's
+     * bad-process window (see `SafeMode`). The point is not to punish the user but to
+     * make a second crash — the one that makes the platform refuse to restart the home
+     * app — impossible for one launch: the drawer, with its lazily composed lists, is
+     * by far the largest surface that can crash, and it is simply not built.
+     *
+     * Seeded from the process-exit report but overridable for the session, so the user
+     * is never trapped in it. No flag is persisted: a run that does not crash ends with
+     * an ordinary exit, so the next launch is full-featured on its own.
+     */
+    var safeMode by rememberSaveable { mutableStateOf(startInSafeMode) }
+
+    val context = LocalContext.current
 
     // Tell the user when an outgoing action could not be performed. A launcher has
     // no snackbar surface, so a toast is the least intrusive option; the decision of
@@ -145,40 +191,58 @@ private fun LauncherRoot(vm: LauncherViewModel) {
     LaunchedEffect(Unit) {
         vm.goHome.collect {
             showSettings = false
-            pagerState.animateScrollToPage(0)
+            drawerOpen = false
         }
     }
 
-    // One handler for every page, so Back on the home screen is an explicit no-op
-    // rather than whatever the platform default does. Finishing a HOME activity
-    // would leave the user without a home screen.
-    BackHandler(enabled = true) {
-        when (BackNavigation.decide(showSettings, pagerState.settledPage)) {
+    // Back is intercepted *only* while there is something to dismiss.
+    //
+    // An always-enabled handler is a trap in a launcher: it pre-empts the IME's own
+    // handling of Back (the only way to dismiss the keyboard the search field opens)
+    // and the system's back-to-home animation, so Back can end up doing nothing at all
+    // and the screen looks frozen. When there is nothing to close the callback is
+    // disabled and the platform owns Back.
+    val backAction = BackNavigation.decide(settingsOpen = showSettings, drawerOpen = drawerOpen)
+    BackHandler(enabled = backAction != BackAction.Stay) {
+        when (backAction) {
             BackAction.CloseSettings -> showSettings = false
-            BackAction.GoToHomePage -> scope.launch { pagerState.animateScrollToPage(0) }
+            BackAction.CloseDrawer -> drawerOpen = false
             BackAction.Stay -> Unit
         }
     }
 
-    if (showSettings) {
-        SettingsScreen(vm = vm, onBack = { showSettings = false })
-    } else {
-        VerticalPager(
-            state = pagerState,
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Bg),
-        ) { page ->
-            when (page) {
-                0 -> HomeScreen(
-                    vm = vm,
-                    onOpenSettings = { showSettings = true },
-                    onOpenDrawer = { scope.launch { pagerState.animateScrollToPage(1) } },
+    when {
+        showSettings -> SettingsScreen(vm = vm, onBack = { showSettings = false })
+
+        // Home only: no drawer, so no lazily composed lists, no nested scroll, no
+        // search field and therefore no IME and no auto-launch. Settings stays
+        // reachable, because the user may need to hand the home role to another
+        // launcher.
+        safeMode -> HomeScreen(
+            vm = vm,
+            onOpenSettings = { showSettings = true },
+            onOpenDrawer = null,
+            banner = {
+                Text(
+                    text = stringResource(R.string.safe_mode_banner),
+                    style = AppTextStyles.Hint,
+                    color = TextSecondary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Dimens.RowCorner))
+                        .clickable { safeMode = false }
+                        .padding(vertical = Dimens.SpaceSm),
+                    textAlign = TextAlign.Center,
                 )
-                // settledPage, not currentPage: currentPage changes mid-drag, which
-                // recomposed the whole drawer on every pixel of a swipe.
-                else -> DrawerScreen(vm = vm, active = pagerState.settledPage == 1)
-            }
-        }
+            },
+        )
+
+        drawerOpen -> DrawerScreen(vm = vm, onBack = { drawerOpen = false })
+
+        else -> HomeScreen(
+            vm = vm,
+            onOpenSettings = { showSettings = true },
+            onOpenDrawer = { drawerOpen = true },
+        )
     }
 }

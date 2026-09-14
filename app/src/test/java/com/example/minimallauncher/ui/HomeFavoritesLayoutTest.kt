@@ -98,4 +98,30 @@ class HomeFavoritesLayoutTest {
             )
         }
     }
+
+    @Test
+    fun `without a drawer the row reserved for the overflow indicator is spent on a favorite`() {
+        val capacity = HomeFavoritesLayout.capacity(smallScreen)
+        val all = favorites(capacity + 2)
+
+        val withRow = HomeFavoritesLayout.visible(all, smallScreen, reserveOverflowRow = true)
+        val withoutRow = HomeFavoritesLayout.visible(all, smallScreen, reserveOverflowRow = false)
+
+        assertEquals(capacity - 1, withRow.size)
+        assertEquals(
+            "degraded mode has no drawer to open, so it shows one more app instead",
+            capacity,
+            withoutRow.size,
+        )
+        assertEquals(all.take(capacity), withoutRow)
+        assertTrue(withoutRow.size > withRow.size)
+    }
+
+    @Test
+    fun `a list that fits is unaffected by the overflow reservation`() {
+        val all = favorites(2)
+
+        assertEquals(all, HomeFavoritesLayout.visible(all, smallScreen, reserveOverflowRow = false))
+        assertEquals(0, HomeFavoritesLayout.overflowCount(all, smallScreen, reserveOverflowRow = false))
+    }
 }

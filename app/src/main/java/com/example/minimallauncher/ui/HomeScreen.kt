@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -22,6 +24,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
@@ -29,13 +32,15 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.minimallauncher.R
@@ -74,7 +79,21 @@ private fun rememberCurrentTime(): State<LocalDateTime> {
 fun HomeScreen(
     vm: LauncherViewModel,
     onOpenSettings: () -> Unit,
-    onOpenDrawer: () -> Unit,
+    /**
+     * How to reach the drawer, or `null` to disable it.
+     *
+     * `null` is the degraded "safe mode" case: the drawer is not composed at all, so
+     * every route to it — the overflow row and the "↑ apps" footer — has to disappear
+     * rather than offer a control that does nothing.
+     */
+    onOpenDrawer: (() -> Unit)?,
+    /**
+     * Drawn over the top of the screen, above the centred clock.
+     *
+     * A slot rather than a parameter so the caller supplies the content and its own
+     * semantics; the safe-mode banner is the only user today.
+     */
+    banner: (@Composable () -> Unit)? = null,
 ) {
     // One snapshot for the whole screen (ARCH-2): favorites, clock mode and the
     // load state can never disagree with each other.
@@ -88,6 +107,7 @@ fun HomeScreen(
     // Long-press is the only way to Settings, which is undiscoverable for a screen
     // reader. A custom accessibility action gives TalkBack a real entry point.
     val openSettingsLabel = stringResource(R.string.cd_open_settings)
+    val openDrawerLabel = stringResource(R.string.cd_open_drawer)
 
     // Compiled once per locale rather than reallocated on each (per-minute) recomposition.
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
@@ -101,10 +121,14 @@ fun HomeScreen(
         // The column cannot scroll — the only vertical gesture belongs to the pager
         // that opens the drawer — so the row count is derived from the real height
         // instead of being allowed to overflow off both edges of the screen.
-        val visibleFavorites = remember(favorites, maxHeight) {
-            HomeFavoritesLayout.visible(favorites, maxHeight)
+        //
+        // With no drawer (the degraded mode) there is no overflow row to reserve, so
+        // the space goes to another favorite the user can actually open.
+        val reserveOverflowRow = onOpenDrawer != null
+        val visibleFavorites = remember(favorites, maxHeight, reserveOverflowRow) {
+            HomeFavoritesLayout.visible(favorites, maxHeight, reserveOverflowRow)
         }
-        val overflow = HomeFavoritesLayout.overflowCount(favorites, maxHeight)
+        val overflow = HomeFavoritesLayout.overflowCount(favorites, maxHeight, reserveOverflowRow)
 
         Column(
             modifier = Modifier
@@ -145,7 +169,14 @@ fun HomeScreen(
             if (favorites.isEmpty()) {
                 when {
                     isLoadingApps -> Unit
-                    appListError != null -> HomeHint(stringResource(R.string.home_load_failed))
+                    // The load can fail or time out (an enumeration that never
+                    // answers), and the launcher is the only way into the phone for
+                    // some users: the error must be recoverable from here, not only
+                    // from a long-press nobody knows about.
+                    appListError != null -> HomeHint(
+                        text = stringResource(R.string.home_load_failed),
+                        onRetry = vm::retryLoad,
+                    )
                     else -> HomeHint(stringResource(R.string.home_no_favorites))
                 }
             } else {
@@ -171,7 +202,7 @@ fun HomeScreen(
 
                 // Everything that did not fit stays reachable: the drawer lists every
                 // app, so this row is a route to the rest rather than a dead end.
-                if (overflow > 0) {
+                if (overflow > 0 && onOpenDrawer != null) {
                     Text(
                         text = pluralStringResource(R.plurals.home_more_favorites, overflow, overflow),
                         style = AppTextStyles.ListRow,
@@ -185,22 +216,69 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(Modifier.height(40.dp))
-            Text(
-                text = stringResource(R.string.home_open_drawer),
-                style = AppTextStyles.Footer,
-                color = TextTertiary,
-                textAlign = TextAlign.Start,
-            )
+            // The way into the drawer. It used to be a label advertising an upward
+            // swipe; the swipe is gone, so this is a real control instead — which is
+            // also the first time the drawer has been reachable without a gesture.
+            if (onOpenDrawer != null) {
+                Spacer(Modifier.height(Dimens.SpaceLg))
+                Text(
+                    text = stringResource(R.string.apps_label),
+                    style = AppTextStyles.ListRow,
+                    color = TextSecondary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Dimens.RowCorner))
+                        .sizeIn(minHeight = Dimens.MinTouchTarget)
+                        .clickable(onClick = onOpenDrawer)
+                        .semantics {
+                            contentDescription = openDrawerLabel
+                            role = Role.Button
+                        }
+                        .padding(vertical = Dimens.RowVertical),
+                )
+            }
+        }
+
+        if (banner != null) {
+            // Overlaid at the top rather than added to the column: the column is
+            // centred and its favourite capacity is computed from the full height, so
+            // inserting a row above it would shift everything and clip the last row.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .systemBarsPadding()
+                    .padding(horizontal = Dimens.ScreenPadding),
+            ) {
+                banner()
+            }
         }
     }
 }
 
+/**
+ * Onboarding or failure copy on the home screen.
+ *
+ * When [onRetry] is supplied the hint becomes the retry control: the app list is the
+ * launcher's only content, so there has to be a way back from a failed or timed-out
+ * load that does not depend on discovering the long-press.
+ */
 @Composable
-private fun HomeHint(text: String) {
+private fun HomeHint(text: String, onRetry: (() -> Unit)? = null) {
     Text(
-        text = text,
+        text = if (onRetry == null) {
+            text
+        } else {
+            text + "\n" + stringResource(R.string.home_tap_to_retry)
+        },
         style = AppTextStyles.Hint,
         color = TextTertiary,
+        modifier = if (onRetry == null) {
+            Modifier
+        } else {
+            Modifier
+                .clip(RoundedCornerShape(Dimens.RowCorner))
+                .clickable { onRetry() }
+                .padding(vertical = Dimens.SpaceSm)
+        },
     )
 }

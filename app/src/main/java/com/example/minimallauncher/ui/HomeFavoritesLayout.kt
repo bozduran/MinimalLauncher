@@ -7,10 +7,11 @@ import com.example.minimallauncher.data.AppInfo
 /**
  * How many favorites fit on the home screen.
  *
- * The home screen is a fixed, centred, **non-scrollable** column and the only
- * vertical gesture belongs to the `VerticalPager` that switches to the drawer, so
- * the list cannot be made scrollable without the two fighting each other. With
- * `Arrangement.Center` and no scroll, once the content exceeded the viewport the
+ * The home screen is a fixed, centred, **non-scrollable** column. The only vertical
+ * gesture it ever had belonged to the `VerticalPager` that opened the drawer, and the
+ * drawer is now reached by a control instead; the list is still deliberately not
+ * scrollable, because the home screen is a glance and the drawer is the complete list.
+ * With `Arrangement.Center` and no scroll, once the content exceeded the viewport the
  * negative free space pushed it off **both** edges: the clock was clipped at the
  * top and the last favorites at the bottom, and neither was reachable.
  *
@@ -48,14 +49,26 @@ object HomeFavoritesLayout {
      * When not everything fits, one row is reserved for the overflow indicator, so
      * "…and 4 more" is always visible and the remaining apps are one gesture away
      * in the drawer rather than clipped off-screen.
+     *
+     * [reserveOverflowRow] is false in the degraded mode, where there is no drawer for
+     * that indicator to open: the row is better spent on an app the user can actually
+     * reach.
      */
-    fun visible(favorites: List<AppInfo>, availableHeight: Dp): List<AppInfo> {
+    fun visible(
+        favorites: List<AppInfo>,
+        availableHeight: Dp,
+        reserveOverflowRow: Boolean = true,
+    ): List<AppInfo> {
         val capacity = capacity(availableHeight)
         if (favorites.size <= capacity) return favorites
+        if (!reserveOverflowRow) return favorites.take(capacity)
         return favorites.take((capacity - 1).coerceAtLeast(0))
     }
 
     /** How many favorites are not rendered directly; 0 means everything fits. */
-    fun overflowCount(favorites: List<AppInfo>, availableHeight: Dp): Int =
-        favorites.size - visible(favorites, availableHeight).size
+    fun overflowCount(
+        favorites: List<AppInfo>,
+        availableHeight: Dp,
+        reserveOverflowRow: Boolean = true,
+    ): Int = favorites.size - visible(favorites, availableHeight, reserveOverflowRow).size
 }

@@ -7,7 +7,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.example.minimallauncher.ui.theme.DEFAULT_FONT_KEY
 import com.example.minimallauncher.ui.theme.DEFAULT_THEME_KEY
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -55,7 +54,6 @@ class DataStoreSettingsRepositoryTest {
         assertEquals(emptySet<String>(), repo.hidden.first())
         assertTrue(repo.use24h.first())
         assertEquals(DEFAULT_THEME_KEY, repo.themeKey.first())
-        assertEquals(DEFAULT_FONT_KEY, repo.fontKey.first())
         assertNull(repo.readError.first())
     }
 
@@ -115,18 +113,16 @@ class DataStoreSettingsRepositoryTest {
     // ── simple values ───────────────────────────────────────────────────────
 
     @Test
-    fun `use24h, themeKey and fontKey persist`() = runTest {
+    fun `use24h and themeKey persist`() = runTest {
         val repo = DataStoreSettingsRepository(
             PreferenceDataStoreFactory.create(scope = backgroundScope) { file() },
         )
 
         repo.setUse24h(false)
         repo.setTheme("dracula")
-        repo.setFont("literata")
 
         assertEquals(false, repo.use24h.first())
         assertEquals("dracula", repo.themeKey.first())
-        assertEquals("literata", repo.fontKey.first())
     }
 
     // ── durability ──────────────────────────────────────────────────────────
@@ -143,7 +139,6 @@ class DataStoreSettingsRepositoryTest {
         )
         first.toggleFavorite("com.example.chrome")
         first.setTheme("nord")
-        first.setFont("manrope")
         firstScope.cancel()
         firstScope.coroutineContext.job.join()
 
@@ -153,7 +148,6 @@ class DataStoreSettingsRepositoryTest {
 
         assertEquals(listOf("com.example.chrome"), second.favorites.first())
         assertEquals("nord", second.themeKey.first())
-        assertEquals("manrope", second.fontKey.first())
     }
 
     // ── resilience: STAB-2 ──────────────────────────────────────────────────
@@ -168,7 +162,6 @@ class DataStoreSettingsRepositoryTest {
         assertEquals(emptySet<String>(), repo.hidden.first())
         assertTrue(repo.use24h.first())
         assertEquals(DEFAULT_THEME_KEY, repo.themeKey.first())
-        assertEquals(DEFAULT_FONT_KEY, repo.fontKey.first())
     }
 
     @Test

@@ -15,8 +15,6 @@ import androidx.compose.runtime.State
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -48,12 +46,19 @@ import kotlinx.coroutines.flow.StateFlow
 @Composable
 fun <T> StateFlow<T>.collectAsStateCompat(): State<T> = collectAsStateWithLifecycle()
 
+/**
+ * The drawer's search field.
+ *
+ * Nothing focuses it programmatically — the caller cannot pass a focus requester at
+ * all — because requesting focus raises the keyboard, and raising it unasked on every
+ * visit to the drawer is the behaviour this app deliberately does not have. Tapping
+ * the field focuses it.
+ */
 @Composable
 fun SearchField(
     query: String,
     onChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    focusRequester: FocusRequester? = null,
     onSearch: () -> Unit = {},
 ) {
     val clearLabel = stringResource(R.string.cd_clear_search)
@@ -71,9 +76,7 @@ fun SearchField(
                 cursorBrush = SolidColor(Accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier),
+                modifier = Modifier.fillMaxWidth(),
             )
             if (query.isEmpty()) {
                 Text(

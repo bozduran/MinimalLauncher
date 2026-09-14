@@ -13,7 +13,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.minimallauncher.ui.MainActivity
@@ -34,7 +33,7 @@ import org.junit.runner.RunWith
  * ```
  *
  * Until someone runs that, treat every assertion here as unverified — including
- * whether the swipe gestures below actually drive the pager on a real device.
+ * whether the long-press gesture below actually opens settings on a real device.
  */
 @RunWith(AndroidJUnit4::class)
 class LauncherUiTest {
@@ -45,16 +44,28 @@ class LauncherUiTest {
     private fun string(id: Int): String = rule.activity.getString(id)
 
     @Test
-    fun homeScreenShowsTheClockAndTheDrawerHint() {
-        rule.onNodeWithText(string(R.string.home_open_drawer)).assertIsDisplayed()
+    fun homeScreenShowsTheClockAndTheAppsControl() {
+        rule.onNodeWithText(string(R.string.apps_label)).assertIsDisplayed()
     }
 
     @Test
-    fun swipingUpFromHomeOpensTheDrawer() {
-        rule.onRoot().performTouchInput { swipeUp() }
+    fun tappingTheAppsControlOpensTheDrawer() {
+        rule.onNodeWithText(string(R.string.apps_label)).performClick()
         rule.waitForIdle()
 
         rule.onNodeWithText(string(R.string.search_hint)).assertIsDisplayed()
+    }
+
+    @Test
+    fun theDrawerCloseControlReturnsToTheHomeScreen() {
+        rule.onNodeWithText(string(R.string.apps_label)).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithContentDescription(string(R.string.cd_close_drawer)).performClick()
+        rule.waitForIdle()
+
+        // The apps control is the home screen's, and it is not on the drawer.
+        rule.onNodeWithText(string(R.string.apps_label)).assertIsDisplayed()
     }
 
     @Test
@@ -83,7 +94,7 @@ class LauncherUiTest {
         rule.onNodeWithText(string(R.string.back_symbol)).performClick()
         rule.waitForIdle()
 
-        rule.onNodeWithText(string(R.string.home_open_drawer)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.apps_label)).assertIsDisplayed()
     }
 }
 

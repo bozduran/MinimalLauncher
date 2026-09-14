@@ -4,20 +4,22 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.example.minimallauncher.data.AppChangeSource
 import com.example.minimallauncher.data.AppInfo
+import com.example.minimallauncher.data.AppListLoadTimeoutException
 import com.example.minimallauncher.data.AppLogger
 import com.example.minimallauncher.data.AppRepository
 import com.example.minimallauncher.data.LauncherGateway
 import com.example.minimallauncher.data.LogcatAppLogger
 import com.example.minimallauncher.data.SettingsRepository
 import com.example.minimallauncher.data.TextNormalizer
-import com.example.minimallauncher.ui.theme.DEFAULT_FONT_KEY
 import com.example.minimallauncher.ui.theme.DEFAULT_THEME_KEY
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.BufferOverflow
@@ -34,7 +36,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Holds the launcher's app/favorite/search state.
@@ -59,6 +61,11 @@ class LauncherViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val logger: AppLogger = LogcatAppLogger(),
+    /**
+     * How long a single app-list enumeration may take before the launcher stops
+     * waiting for it. Injectable so a test can shorten it instead of sleeping.
+     */
+    private val appListTimeoutMs: Long = DEFAULT_APP_LIST_LOAD_TIMEOUT_MS,
 ) : ViewModel() {
 
     /**
@@ -78,6 +85,19 @@ class LauncherViewModel(
                 logger.record(TAG_UNCAUGHT, error, "uncaught coroutine failure")
             },
     )
+
+    /**
+     * Runs the blocking platform enumeration, and is deliberately **not** a child of
+     * [scope].
+     *
+     * `collectLatest` can cancel the coroutine that is *waiting* for a load, but it
+     * cannot abort a blocking binder call: `withTimeout` around
+     * `withContext(io) { … }` still waits for that block to return, because a
+     * cancelled coroutine waits for its children. Running the call here and merely
+     * awaiting it under a deadline is what makes the deadline real — on expiry the
+     * wait is abandoned and the call is left to finish on its own.
+     */
+    private val enumerationScope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
     // ── internal state ──────────────────────────────────────────────────────
     // Nothing here is exposed directly; the UI reads `uiState` below.
@@ -146,8 +166,6 @@ class LauncherViewModel(
         .stateIn(scope, SharingStarted.Eagerly, true)
     private val themeKeyFlow = settingsRepo.themeKey
         .stateIn(scope, SharingStarted.Eagerly, DEFAULT_THEME_KEY)
-    private val fontKeyFlow = settingsRepo.fontKey
-        .stateIn(scope, SharingStarted.Eagerly, DEFAULT_FONT_KEY)
 
     /**
      * Apps shown on the home screen: favorited, not hidden, in the saved order.
@@ -192,7 +210,6 @@ class LauncherViewModel(
         val hiddenPackages: Set<String>,
         val use24h: Boolean,
         val themeKey: String,
-        val fontKey: String,
     )
 
     private data class ErrorSurface(
@@ -212,8 +229,8 @@ class LauncherViewModel(
         combine(appListState, queryFlow, favoritesFlow, drawerAppsFlow) { list, q, favs, drawer ->
             AppSurface(list, q, favs, drawer)
         },
-        combine(favoritePkgs, hiddenPkgs, use24hFlow, themeKeyFlow, fontKeyFlow) { favs, hidden, h24, theme, font ->
-            PreferencesSurface(favs.toSet(), hidden, h24, theme, font)
+        combine(favoritePkgs, hiddenPkgs, use24hFlow, themeKeyFlow) { favs, hidden, h24, theme ->
+            PreferencesSurface(favs.toSet(), hidden, h24, theme)
         },
         combine(_settingsError, _actionFailure, _loadFailure) { settings, action, load ->
             ErrorSurface(settings, action, load)
@@ -228,7 +245,6 @@ class LauncherViewModel(
             hiddenPackages = prefs.hiddenPackages,
             use24h = prefs.use24h,
             themeKey = prefs.themeKey,
-            fontKey = prefs.fontKey,
             settingsError = errors.settingsError,
             actionFailure = errors.actionFailure,
             loadFailure = errors.loadFailure,
@@ -303,31 +319,59 @@ class LauncherViewModel(
 
     private suspend fun loadAppsOnce() {
         val startedAt = System.nanoTime()
-        try {
-            val apps = withContext(ioDispatcher) { appRepo.loadApps() }
-            appListState.value = AppListState.Ready(apps)
-            _loadFailure.value = null
-            // How long a Home press waits for the list is the launcher's headline
-            // performance number, so it is logged on every successful load.
-            logger.info(
-                TAG_APP_LIST,
-                "app list ready: ${apps.size} ${if (apps.size == 1) "app" else "apps"} " +
-                    "in ${elapsedMs(startedAt)} ms",
-            )
-            pruneStaleSettings(apps)
+        // The enumeration is raced against a deadline rather than awaited directly:
+        // a package-manager call has no timeout of its own, and a launcher that never
+        // finishes loading is a phone the user cannot use. See [enumerationScope].
+        val apps: List<AppInfo>? = try {
+            val enumeration: Deferred<List<AppInfo>> =
+                enumerationScope.async { appRepo.loadApps() }
+            withTimeoutOrNull(appListTimeoutMs) { enumeration.await() }
         } catch (cancelled: CancellationException) {
             // Superseded by a newer request — not a failure, and not "loaded":
             // leave the loading flag alone for the replacement load to clear.
             logger.debug(TAG_APP_LIST, "app list load superseded after ${elapsedMs(startedAt)} ms")
             throw cancelled
         } catch (error: Exception) {
-            // Keep the last known good list on screen and report the failure.
             logger.record(TAG_APP_LIST, error, "app list load failed")
-            _loadFailure.value = error
-            // Only replace Ready when there is nothing usable to keep on screen.
-            if (appListState.value !is AppListState.Ready) {
-                appListState.value = AppListState.Error(error)
-            }
+            publishLoadFailure(error)
+            return
+        }
+
+        if (apps == null) {
+            val error = AppListLoadTimeoutException(appListTimeoutMs)
+            logger.record(
+                TAG_APP_LIST,
+                error,
+                "app list load timed out after ${elapsedMs(startedAt)} ms; " +
+                    "keeping the last known list and offering a retry",
+            )
+            publishLoadFailure(error)
+            return
+        }
+
+        appListState.value = AppListState.Ready(apps)
+        _loadFailure.value = null
+        // How long a Home press waits for the list is the launcher's headline
+        // performance number, so it is logged on every successful load.
+        logger.info(
+            TAG_APP_LIST,
+            "app list ready: ${apps.size} ${if (apps.size == 1) "app" else "apps"} " +
+                "in ${elapsedMs(startedAt)} ms",
+        )
+        pruneStaleSettings(apps)
+    }
+
+    /**
+     * Reports a load failure without ever taking a usable list off the screen.
+     *
+     * [AppListState.Error] is only for "there is nothing to show"; a failure while a
+     * list is already displayed is surfaced through `loadFailure` so the user keeps
+     * their apps.
+     */
+    private fun publishLoadFailure(error: Throwable) {
+        _loadFailure.value = error
+        if (appListState.value !is AppListState.Ready) {
+            appListState.value = AppListState.Error(error)
         }
     }
 
@@ -418,17 +462,6 @@ class LauncherViewModel(
     /** The last outgoing action that could not be performed, or null. */
     val actionFailure: StateFlow<ActionFailure?> = _actionFailure.asStateFlow()
 
-    /**
-     * Records that the search field could not be focused.
-     *
-     * The drawer asks for focus after waiting a frame and retries once; if both
-     * attempts fail it reports here so the failure is diagnosable instead of being
-     * swallowed by a `runCatching`.
-     */
-    fun onSearchFocusFailed(error: Throwable) {
-        logger.record(TAG_UI, error, "search field could not be focused")
-    }
-
     /** Clears the failure once the user has seen it. */
     fun dismissActionFailure() {
         _actionFailure.value = null
@@ -472,6 +505,10 @@ class LauncherViewModel(
     override fun onCleared() {
         logger.debug(TAG_LIFECYCLE, "view model cleared")
         scope.cancel()
+        // A blocking enumeration may still be running; cancelling the scope keeps the
+        // reference from outliving the ViewModel, even though the call itself cannot
+        // be interrupted.
+        enumerationScope.cancel()
         super.onCleared()
     }
 
@@ -484,7 +521,6 @@ class LauncherViewModel(
     fun toggleHidden(pkg: String) = settingsWrite("toggle hidden $pkg") { settingsRepo.toggleHidden(pkg) }
     fun setUse24h(v: Boolean) = settingsWrite("use24h=$v") { settingsRepo.setUse24h(v) }
     fun setTheme(key: String) = settingsWrite("theme=$key") { settingsRepo.setTheme(key) }
-    fun setFont(key: String) = settingsWrite("font=$key") { settingsRepo.setFont(key) }
 
     /**
      * Runs a settings mutation, turning a storage failure into user-visible state
@@ -514,7 +550,6 @@ class LauncherViewModel(
         const val TAG_APP_LIST = "app-list-load"
         const val TAG_SETTINGS = "settings-write"
         const val TAG_GATEWAY = "launcher-gateway"
-        const val TAG_UI = "ui"
         const val TAG_UNCAUGHT = "uncaught"
         const val TAG_RELOAD = "reload"
         const val TAG_SEARCH = "search"
@@ -522,6 +557,16 @@ class LauncherViewModel(
 
         /** Collapses a burst of package-change broadcasts into one enumeration. */
         const val PACKAGE_EVENT_DEBOUNCE_MS = 250L
+
+        /**
+         * How long a single enumeration may take before it is abandoned.
+         *
+         * Equal to the platform's input-dispatch ANR budget (5 s): past that the user
+         * is already looking at an unresponsive screen, so continuing to wait can
+         * only make it worse. Abandoning is safe — the last known list stays on
+         * screen, and the next refresh starts a fresh attempt.
+         */
+        const val DEFAULT_APP_LIST_LOAD_TIMEOUT_MS = 5_000L
 
         /** How long typing must pause before a single search result auto-launches. */
         const val SEARCH_DEBOUNCE_MS = 350L

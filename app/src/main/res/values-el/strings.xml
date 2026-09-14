@@ -10,7 +10,9 @@
     <!-- Home screen -->
     <string name="home_no_favorites">δεν υπάρχουν αγαπημένες εφαρμογές ακόμη\nπατήστε παρατεταμένα παντού για τις ρυθμίσεις</string>
     <string name="home_load_failed">δεν ήταν δυνατή η φόρτωση των εφαρμογών\nπατήστε παρατεταμένα παντού για τις ρυθμίσεις</string>
-    <string name="home_open_drawer">↑ εφαρμογές</string>
+    <string name="home_tap_to_retry">πατήστε εδώ για επανάληψη</string>
+    <string name="apps_label">εφαρμογές</string>
+    <string name="safe_mode_banner">ασφαλής λειτουργία — μόνο αρχική οθόνη, πατήστε για επαναφορά</string>
     <plurals name="home_more_favorites">
         <item quantity="one">και %1$d ακόμη</item>
         <item quantity="other">και %1$d ακόμη</item>
@@ -29,6 +31,8 @@
 
     <!-- Accessibility labels (A11Y-1). -->
     <string name="cd_open_settings">άνοιγμα ρυθμίσεων</string>
+    <string name="cd_open_drawer">άνοιγμα της λίστας εφαρμογών</string>
+    <string name="cd_close_drawer">κλείσιμο της λίστας εφαρμογών</string>
     <string name="cd_clear_search">καθαρισμός αναζήτησης</string>
     <string name="cd_app_options">επιλογές εφαρμογής</string>
     <string name="cd_unhide_app">εμφάνιση εφαρμογής</string>
@@ -42,7 +46,6 @@
     <string name="settings_24h">ρολόι 24 ώρων</string>
     <string name="settings_set_default_launcher">ορισμός ως προεπιλεγμένης αρχικής οθόνης</string>
     <string name="settings_section_theme">θέμα</string>
-    <string name="settings_section_font">γραμματοσειρά</string>
     <string name="settings_section_favorites">αγαπημένα — πατήστε για εναλλαγή</string>
     <string name="settings_unhide">εμφάνιση</string>
 
