@@ -9,7 +9,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTouchInput
@@ -142,13 +141,16 @@ class ScreenReaderTest {
     fun settingsIsReachableWithoutALongPress() {
         // A custom accessibility action, not a gesture: TalkBack users cannot
         // discover "long-press anywhere". The action lives on the screen's content
-        // node, not on the ComposeView root, so find it by what it carries and then
-        // actually invoke it — asserting only that the node exists would not show
-        // that activating it gets anywhere.
-        rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
-            .performSemanticsAction(SemanticsActions.CustomActions) { actions ->
-                actions.single { it.label == string(R.string.cd_open_settings) }.action()
-            }
+        // node rather than the ComposeView root, so find it by the property it
+        // carries, then invoke it the way the accessibility framework would —
+        // asserting only that the node exists would not show that it does anything.
+        val openSettings = rule
+            .onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+            .fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions]
+            .single { it.label == string(R.string.cd_open_settings) }
+
+        rule.activity.runOnUiThread { openSettings.action() }
         rule.waitForIdle()
 
         rule.onNodeWithText(string(R.string.back_symbol)).assertIsDisplayed()
