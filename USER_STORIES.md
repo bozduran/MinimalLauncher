@@ -52,14 +52,14 @@ plus a green test run before committing. **236 unit tests, 0 failures**, lint cl
 | I18N-3 resolve clock/calendar by capability | ✅ done | `bd4f193` |
 | PERF-6 version scheme | ⚠️ partial — versioning done, applicationId needs an owner decision | `ee82ccc` |
 | PLAT-1 LauncherApps / profiles | ✅ done (work-profile *rendering* unverified on device) | `4c0be4c` |
-| QA-3 instrumented UI suite | ⚠️ partial — written and compiles, never executed | `3229699` |
+| QA-3 instrumented UI suite | ✅ done — passes in CI on the API 30 emulator | `3229699` |
 | A11Y-2 touch targets | ⚠️ partial — tap targets fixed, font-scale rendering unverified | `31614ba` |
 | PERF-5 lifecycle-aware UI work | ⚠️ partial — changes in place; recomposition counts unmeasured | `9238155` |
 | A11Y-1 screen-reader routes | ⚠️ partial — semantics added; TalkBack behaviour unverified | `085ff1a`
 
 **Open (0 stories) — all 41 are now touched.**
 
-**Partial (8):** DATA-4, PERF-2, PERF-3, PERF-5, PERF-6, QA-3, A11Y-1, A11Y-2.
+**Partial (7):** DATA-4, PERF-2, PERF-3, PERF-5, PERF-6, A11Y-1, A11Y-2.
 
 **PERF-6 decision (owner, round 11):** the `applicationId` stays
 `com.example.minimallauncher` for now. It is therefore *not* publishable to Google
@@ -68,7 +68,7 @@ before any distribution; README "Releasing" states the consequence (existing ins
 become a fresh install with no settings migration) and the alternative (add a
 migration first).
 Each partial's remaining criterion is listed in the device-verification table below;
-seven of the eight need a device or emulator run, and PERF-6 needs an owner decision
+six of the seven need a device or emulator run, and PERF-6 needs an owner decision
 on the applicationId.
 
 ### Device verification policy
@@ -81,7 +81,7 @@ Consequences for the open stories — these are the reasons they are not closed:
 
 | Story | Why a device is needed | Status under this policy |
 | --- | --- | --- |
-| QA-3 instrumented UI tests | Tests must run on a device | ⚠️ written + compiles; runs in CI's emulator job (QA-4) |
+| QA-3 instrumented UI tests | Tests must run on a device | ✅ runs and passes in CI's emulator job (QA-4) |
 | A11Y-1 TalkBack reach | Needs a real accessibility service | ⚠️ semantics added; announcements unverified |
 | A11Y-2 font scale / tap targets | Needs a device at 1.3x–2.0x font scale | ⚠️ tap targets fixed; font scale unverified |
 | PERF-5 recomposition counts | Needs Layout Inspector / JankStats on a device | ⚠️ changes landed; counts unmeasured |
@@ -89,14 +89,14 @@ Consequences for the open stories — these are the reasons they are not closed:
 | PLAT-1 `LauncherApps` / work profiles | Needs a work profile or second user | ✅ done — enumeration is behind an interface and unit-tested; only the on-device rendering is unverified |
 
 PLAT-1 was the exception and is now complete: the profile-aware enumeration sits
-behind `LaunchableSource` and is unit-tested with fakes. The five stories above it
-remain open because none of them can be completed to that standard here.
+behind `LaunchableSource` and is unit-tested with fakes. QA-3 joined it once the CI
+emulator job started passing. The four stories above them remain open because none of
+them can be completed to that standard here.
 
 **Partial (4):** DATA-4 and PERF-2 are implemented but need on-device verification
-(`bmgr backupnow/restore`; an R8 release smoke test). QA-4's CI pipeline is live but
-its instrumented emulator job is not wired up until QA-3 exists. PERF-6 has the
-version scheme in place but the `applicationId` still needs a domain the project
-owns — see README "Releasing".
+(`bmgr backupnow/restore`; an R8 release smoke test). PERF-6 has the version scheme in
+place but the `applicationId` still needs a domain the project owns — see README
+"Releasing".
 
 **A11Y-3 debt (measured, not yet fixed):** secondary text fails WCAG AA on 25 of 38
 palettes and tertiary text on 37; the accent fails AA-large on 3 (`ayu-light`,

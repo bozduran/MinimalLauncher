@@ -337,8 +337,10 @@ and that the second crash is actually prevented. Unit tests cover only the decis
   covered by that run. (`NewApi` caught `getTraceInputStream` before the
   `@RequiresApi` annotation was added; `UnusedResources` caught the now-dead
   `selected_symbol` glyph after the font picker was removed.)
-- **Nothing here is device-verified.** No device or emulator was attached. In
-  particular, unverified without hardware:
+- **Nothing here is verified on a physical device.** The instrumented suite now runs
+  on an API 30 emulator in CI and passes (10 tests, ~35 s), which covers the tap
+  targets, both Back controls, the theme swatches and the custom action that opens
+  Settings. Still unverified without real hardware:
   - that Back now reaches the platform on the home page (and that the platform does not
     finish a HOME activity);
   - that 5 s is long enough for a real enumeration on a slow device with profiles;
@@ -347,8 +349,8 @@ and that the second crash is actually prevented. Unit tests cover only the decis
   - that the post-mortem report appears in logcat after a real ANR;
   - that Tinos renders the whole UI, including its weights, on a real device.
 
-  The instrumented suite (`LauncherUiTest`, `AccessibilityTest`, `ScreenReaderTest`)
-  remains unrun, as its own header already states.
+  The emulator has no accessibility service, so TalkBack's actual announcements stay
+  unverified — the suite can prove the semantics exist and fire, not how they sound.
 
 ### Files changed
 

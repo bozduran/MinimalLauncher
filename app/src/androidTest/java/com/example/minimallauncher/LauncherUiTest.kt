@@ -22,17 +22,14 @@ import org.junit.runner.RunWith
 /**
  * Instrumented tests for the launcher's critical flows (USER_STORIES.md QA-3).
  *
- * **These have not been executed.** The environment this was written in had an
- * Android 15 device reachable over adb, but its owner scoped its use to
- * read-only/non-invasive, so no APK was installed on it. The suite compiles and is
- * ready to run against any device or emulator:
+ * Every push runs this suite in CI on an API 30 emulator (`.github/workflows/ci.yml`)
+ * and it passes. That is not a device pass: the emulator has no accessibility service,
+ * no real input hardware and no profile owners, so the TalkBack announcements and the
+ * long-press gesture are still unverified on a phone. To run it locally:
  *
  * ```
  * ./gradlew connectedDebugAndroidTest
  * ```
- *
- * Until someone runs that, treat every assertion here as unverified — including
- * whether the long-press gesture below actually opens settings on a real device.
  */
 @RunWith(AndroidJUnit4::class)
 class LauncherUiTest {
@@ -101,8 +98,8 @@ class LauncherUiTest {
  * Accessibility assertions (USER_STORIES.md A11Y-2).
  *
  * Split into their own class so a failure here is not confused with a failure of the
- * navigation flows above. Like the rest of this source set, **unrun** — see the note
- * on [LauncherUiTest].
+ * navigation flows above. Runs in CI on the emulator; see the note on
+ * [LauncherUiTest].
  */
 @RunWith(AndroidJUnit4::class)
 class AccessibilityTest {
@@ -127,7 +124,7 @@ class AccessibilityTest {
  * Accessibility assertions for USER_STORIES.md A11Y-1: every launcher action must be
  * reachable and announced without relying on a glyph or an invisible long press.
  *
- * **Unrun** — see the note on [LauncherUiTest].
+ * Runs in CI on the emulator; see the note on [LauncherUiTest].
  */
 @RunWith(AndroidJUnit4::class)
 class ScreenReaderTest {
