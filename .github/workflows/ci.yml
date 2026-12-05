@@ -44,6 +44,20 @@ jobs:
       - name: Lint
         run: ./gradlew lintDebug --stacktrace
 
+      # The runner image ships /dev/kvm, but the device node is root-owned unless a
+      # udev rule makes it world-accessible. Without this the emulator starts with
+      # `-accel off`, and the emulator the action installs (37.x) refuses software
+      # CPU emulation outright — so the job dies at launch and then waits out the
+      # full boot timeout. `ls` is deliberate: it fails loudly here if KVM is gone
+      # from the image rather than ten minutes later.
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
       # QA-3: the Compose UI suite cannot run on the build machine, so it runs on an
       # emulator here. This is the only place the instrumented tests are executed;
       # they are deliberately not runnable locally in every environment.
@@ -74,5 +88,5 @@ jobs:
 # Still not wired up (see USER_STORIES.md):
 #   - A release signing/upload job needs keystore secrets; assembleRelease above
 #     deliberately produces an unsigned artifact so it can run without them.
-#   - PERF-3 baseline profiles would be generated and measured in this pipeline once
-#     the profile module exists.
+#   - The generated baseline profile is not committed back or consumed by a release
+#     build yet; the emulator job only proves that generation succeeds.
